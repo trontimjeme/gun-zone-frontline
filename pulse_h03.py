@@ -87,3 +87,11 @@ replace("06-weapons.js", "  VM.flash.rotation.z = Math.random()", """  for (cons
     else material.color.setRGB(2.3, 2.05, 1.7);
   }
   VM.flash.rotation.z = Math.random()""")
+
+# Share the desktop shortcut and HUD control with the existing Italy launcher.
+replace("08-player.js", "if (c === 'Digit7' && CURMAP.id === 'italy') italyGunToggle();", "if (c === 'Digit7') pulseSlotSeven();")
+replace("08-player.js", "1 - PL.cur", "PL.cur === 0 ? 1 : 0")
+replace("08x-italy-rpg.js", "e.stopPropagation();italyGunToggle();", "e.stopPropagation();pulseSlotSeven();")
+replace("09-game.js", "$('italyBaz').hidden = CURMAP.id!=='italy' || !e.alive;", """const slotSeven = $('italyBaz');
+  slotSeven.hidden = !e.alive;
+  slotSeven.textContent = CURMAP.id === 'italy' ? 'Bazoka / Laser · 7' : 'Laser · 7';""")

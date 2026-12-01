@@ -637,4 +637,4 @@ function azEquipmentLabel(stock){
 replace("src/09c-net.js", "return skinId(typeof P.sk === 'string' ? P.sk : '');", "return jinnaTeamSkin(P.t === 1 ? 1 : 0);")
 
 # Keep canonical action codes for the game's keyboard and touch handlers.
-replace('src/08a-binds.js', "const bindDefault = (a) => BIND_DEFS.find((d) => d[0] === a)[1];", "const AZONE_KEY_DEFAULTS = { azmine: 'Digit4', ks1: 'Digit6', ks3: 'Digit8' };\nconst bindDefault = (a) => hasKey(AZONE_KEY_DEFAULTS, a) ? AZONE_KEY_DEFAULTS[a] : BIND_DEFS.find((d) => d[0] === a)[1];")
+replace('src/08a-binds.js', "const bindDefault = (a) => a === 'crouch' ? 'ControlRight' : a === 'use' ? 'End' : BIND_DEFS.find((d) => d[0] === a)[1];", "const AZONE_KEY_DEFAULTS = { azmine: 'Digit4', ks1: 'Digit6', ks3: 'Digit8' };\nconst bindDefault = (a) => hasKey(AZONE_KEY_DEFAULTS, a) ? AZONE_KEY_DEFAULTS[a] : a === 'crouch' ? 'ControlRight' : a === 'use' ? 'End' : BIND_DEFS.find((d) => d[0] === a)[1];")

@@ -61,3 +61,31 @@ function pulseUpdateFx(dt) {
     beam.mesh.material.opacity = Math.max(0, beam.time / 0.17);
   }
 }
+
+function pulseSlotSeven() {
+  const ent = PL.ent;
+  if (MATCH.state !== 'playing' || !ent?.alive || busy() || PL.knifeOut ||
+      PL.knifeT > 0 || PILOT.d || MECHA_P.me || KS.mode) return;
+  const arms = ent.arms;
+  if (arms.switching > 0) return;
+  const current = armsW(ent);
+  if (italyRpg.on) {
+    italyGunOff();
+  } else if (current.def.recharge) {
+    switchWeapon(arms.beforePulse ?? 0);
+    return;
+  } else if (CURMAP.id === 'italy') {
+    italyGunToggle();
+    return;
+  }
+  arms.beforePulse = arms.cur;
+  let slot = arms.slots.findIndex((weapon) => weapon.def.id === 'pulse_h03');
+  if (slot < 0) {
+    const readyAt = arms.pulseReadyAt || 0;
+    slot = arms.slots.push({
+      def: weaponDef('pulse_h03'), mag: readyAt > MATCH.time ? 0 : 1,
+      reserve: 0, readyAt,
+    }) - 1;
+  }
+  switchWeapon(slot);
+}
