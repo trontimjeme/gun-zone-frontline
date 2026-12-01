@@ -15,7 +15,10 @@ def replace(filename, old, new):
 
 model = (ROOT / "features/pulse-h03.js").read_text(encoding="utf-8")
 mesh = (ROOT / "assets/pulse-h03.mesh.json").read_text(encoding="utf-8").strip()
-(SRC / "06lb-pulse-h03.js").write_text(model.replace("__PULSE_MESH__", mesh), encoding="utf-8")
+red_mesh = (ROOT / "assets/pulse-red.mesh.json").read_text(encoding="utf-8").strip()
+(SRC / "06lb-pulse-h03.js").write_text(
+    model.replace("__PULSE_MESH__", mesh).replace("__RED_PULSE_MESH__", red_mesh), encoding="utf-8"
+)
 
 replace("06i-armes.js", "const WEAPONS = {", """const WEAPONS = {
   pulse_h03: { id: 'pulse_h03', name: 'Pulse H-03', type: 'Laser hạng nặng', cat: 'ar', fam: 'rifle',
