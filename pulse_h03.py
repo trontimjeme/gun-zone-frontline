@@ -22,7 +22,7 @@ replace("06i-armes.js", "const WEAPONS = {", """const WEAPONS = {
     model: 'pulse_h03', sound: 'sniper', auto: false, rpm: 20, recharge: 3,
     dmg: [125, 125], range: [0, 300], head: 1, legs: 1, mag: 1, reserve: 0, slots: [],
     spread: [0, 0], moveSpread: 0, recoil: { v: 0.023, h: 0.007, kick: 0.067, rot: 0.09 },
-    adsTime: 0.31, adsFov: 0.72, move: 0.86, pattern: 'rand', loud: true,
+    adsTime: 0.31, adsFov: 0.3, scope: true, move: 0.86, pattern: 'rand', loud: true,
     ai: { ideal: 30, aggr: 0.27 }, stats: { dmg: 1, acc: 1, rng: 1, rof: 0.06, mob: 0.39 },
     desc: 'Một tia xanh hạ địch khi bắn trúng. Tự hồi năng lượng sau 3 giây.' },""")
 replace("06i-armes.js", "const FEEL = {", """const FEEL = {
@@ -49,7 +49,7 @@ replace("07-bots.js", """  if (tracer && muzzle) FX.tracers.add(muzzle, end);
 replace("07-bots.js", "    dmg *= dmgMul;\n    bloodFx(end,", "    dmg = def.recharge ? def.dmg[0] : dmg * dmgMul;\n    if (!def.recharge) bloodFx(end,")
 replace("04-fx.js", "FX.tracers.update(dt); updateRings(dt);", "FX.tracers.update(dt); pulseUpdateFx(dt); updateRings(dt);")
 replace("08-player.js", "  if (!d.bolt && !d.pump) vmShell(d);", "  if (!d.bolt && !d.pump && !d.recharge) vmShell(d);")
-replace("08-player.js", "  if (!d.silent) flashLight(muzzle, 3, 8, 0.05);", "  if (!d.silent) flashLight(muzzle, 3, 8, 0.05, d.recharge ? 0x54ff88 : undefined);")
+replace("08-player.js", "  if (!d.silent) flashLight(muzzle, 3, 8, 0.05);", "  if (!d.silent) flashLight(muzzle, 3, 8, 0.05, d.recharge ? 0x39ff14 : undefined);")
 replace("09-game.js", "!kn && w.mag <= Math.ceil(d.mag * 0.25)", "!kn && w.mag <= (d.recharge ? 0 : Math.ceil(d.mag * 0.25))")
 replace("09-game.js", "  hudStyle(rh, 'opacity', low ? '1' : '0');", """  const charging = e.alive && !kn && d.recharge && w.mag === 0;
   hudStyle(rh, 'opacity', low || charging ? '1' : '0');
@@ -83,7 +83,7 @@ replace("08c-pickups.js", "function equipGroundGun(d) {\n  const P = PL.ent, A =
 replace("08c-pickups.js", "  A.slots[A.cur] = { def: d.def, mag: d.mag, reserve: d.reserve };", """  const readyAt = d.def.recharge ? A.pulseReadyAt || 0 : 0;
   A.slots[A.cur] = { def: d.def, mag: readyAt > MATCH.time ? 0 : d.mag, reserve: d.reserve, readyAt };""")
 replace("06-weapons.js", "  VM.flash.rotation.z = Math.random()", """  for (const material of VM.flashM) {
-    if (def.recharge) material.color.setRGB(0.18, 2.3, 0.55);
+    if (def.recharge) material.color.setRGB(0.12, 2.3, 0.04);
     else material.color.setRGB(2.3, 2.05, 1.7);
   }
   VM.flash.rotation.z = Math.random()""")
