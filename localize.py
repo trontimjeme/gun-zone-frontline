@@ -602,7 +602,7 @@ replace('src/08e-fpv.js', 'function fpvLeave() {', 'function fpvLeave() {\n  if(
 replace('src/05-audio.js', 'const FPV_SND = { pilot: 0.75, other: 1.8,', 'const FPV_SND = { pilot: 0.45, other: 1.08,')
 replace('src/05-audio.js', 'out.gain.setTargetAtTime(pilot ? 0.12 : 0.7, t, 0.15);', 'out.gain.setTargetAtTime(pilot ? 0.072 : 0.42, t, 0.15);')
 
-# Four-position mouse-wheel equipment selection; 8 always selects the explosive mine.
+# Four-position mouse-wheel equipment selection and direct explosive mine selection.
 replace('src/08h-azone-tactical.js', "if(c==='Digit8'&&!PILOT.d){AZTACT.selected=AZTACT.selected==='frag'?'smoke':'frag';hudMsg('Chọn '+(AZTACT.selected==='smoke'?'mìn khói':'mìn nổ')+' · Chuột trái đặt · 8 đổi loại','ally',2);return true;}", "if(c==='Digit8'&&!PILOT.d){azSelectMine('frag');return true;}")
 replace('src/08a-binds.js', "Chọn mìn / đổi mìn khói", "Chọn mìn nổ")
 replace('src/08-player.js', "  quickSwap();\n}, { passive: true });", "  azEquipmentWheel(e.deltaY);\n}, { passive: true });")
@@ -630,8 +630,11 @@ function azEquipmentWheel(delta){
 }
 function azEquipmentLabel(stock){
   const selected=azEquipmentSlot();
-  return ['1 · Súng chính','2 · Súng phụ','3 · Mìn nổ '+(stock.frag||0),'4 · Mìn khói '+(stock.smoke||0)].map((text,i)=>i===selected?'【'+text+'】':text).join(' | ')+' · Phím 8: mìn nổ';
+  return ['1 · Súng chính','2 · Súng phụ','3 · Mìn nổ '+(stock.frag||0),'4 · Mìn khói '+(stock.smoke||0)].map((text,i)=>i===selected?'【'+text+'】':text).join(' | ')+' · Phím '+keyLabel(bindOf('azmine'))+': mìn nổ';
 }
 ''')
 
 replace("src/09c-net.js", "return skinId(typeof P.sk === 'string' ? P.sk : '');", "return jinnaTeamSkin(P.t === 1 ? 1 : 0);")
+
+# Keep canonical action codes for the game's keyboard and touch handlers.
+replace('src/08a-binds.js', "const bindDefault = (a) => BIND_DEFS.find((d) => d[0] === a)[1];", "const AZONE_KEY_DEFAULTS = { azmine: 'Digit4', ks1: 'Digit6', ks3: 'Digit8' };\nconst bindDefault = (a) => hasKey(AZONE_KEY_DEFAULTS, a) ? AZONE_KEY_DEFAULTS[a] : BIND_DEFS.find((d) => d[0] === a)[1];")
