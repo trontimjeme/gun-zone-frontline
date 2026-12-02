@@ -17,9 +17,10 @@ git checkout --detach FETCH_HEAD
 node -e 'const p=require("./apps/editor/package.json"); for(const n of ["editor","viewer","core","nodes"]) if(!p.dependencies["@pascal-app/"+n]) throw Error(n+" missing")'
 export CI=1
 bun install --frozen-lockfile
-bun run --cwd apps/editor check-types
-bun run --cwd apps/editor test
+# Use upstream Turbo dependency graph: workspace exports resolve to dist/.
+bun run check-types --filter=editor
+bun run test --filter=editor
 # Normal Next build is required for upstream smoke (next start and image optimizer).
-PASCAL_PORTABLE_BUILD=0 bun run --cwd apps/editor build
+PASCAL_PORTABLE_BUILD=0 bun run build --filter=editor
 PASCAL_PORTABLE_BUILD=0 bun run --cwd apps/editor smoke
 echo "Pascal build and server smoke passed; browser and GLB acceptance remain separate."
