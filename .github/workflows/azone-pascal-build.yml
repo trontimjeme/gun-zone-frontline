@@ -28,3 +28,13 @@ jobs:
         run: sh -n tools/azone-map-editor/build-pascal.sh
       - name: Build and smoke test pinned upstream
         run: sh tools/azone-map-editor/build-pascal.sh "$RUNNER_TEMP/azone-pascal"
+      - name: Package tested Pascal workspace
+        run: |
+          tar --exclude=.git --exclude=node_modules --exclude=.turbo --exclude=.next/cache -czf "$RUNNER_TEMP/azone-pascal-tested.tar.gz" -C "$RUNNER_TEMP" azone-pascal
+      - name: Retain tested workspace for browser acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: azone-pascal-tested-workspace
+          path: ${{ runner.temp }}/azone-pascal-tested.tar.gz
+          if-no-files-found: error
+          retention-days: 7
