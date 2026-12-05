@@ -45,6 +45,25 @@ cellar_floor=[]
 meshes_by_key={}
 vertices_by_key={}
 boxes=set()
+structural_faces={}
+
+def add_render_face(key, pts, axis, face):
+    row=meshes_by_key.setdefault(key,[key,[],[],[]])
+    vertices=vertices_by_key.setdefault(key,{})
+    for point in pts:
+        vertex=(point,face)
+        if vertex not in vertices:
+            vertices[vertex]=len(row[1])
+            row[1].append(list(point))
+            if key[1]:
+                row[3].extend(round(point[a]/key[2],4) for a in range(3) if a!=axis)
+        row[2].append(vertices[vertex])
+
+def submerged_cellar_cap(name, pts):
+    # The floors already cover these coplanar end caps at the foot of the arches.
+    # Keep the side faces and all of the collision geometry.
+    return (name in {"TUONG_HAM_5_VOM_THONG", "TUONG_SAU_HAM"}
+            and all(abs(point[1]+3)<.001 for point in pts))
 
 def add_box(lo,hi):
     if sum(high-low>.001 for low,high in zip(lo,hi))>=2:
@@ -78,8 +97,6 @@ def walk(node,parent,depth=0):
         paver=name.startswith("paver_")
         for symbol,positions,indices in geometry(ref(inst.get("url"))):
             key=binds[symbol]
-            row=meshes_by_key.setdefault(key,[key,[],[],[]])
-            vertices=vertices_by_key.setdefault(key,{})
             transformed=[]
             for point in positions:
                 x,y,z=[sum(world[a*4+b]*point[b] for b in range(3))+world[a*4+3] for a in range(3)]
@@ -97,14 +114,16 @@ def walk(node,parent,depth=0):
                     continue
                 axis=max(range(3),key=lambda a:abs(normal[a]))
                 face=axis if normal[axis]>0 else axis+3
-                for point in pts:
-                    vertex=(point,face)
-                    if vertex not in vertices:
-                        vertices[vertex]=len(row[1])
-                        row[1].append(list(point))
-                        if key[1]:
-                            row[3].extend(round(point[a]/key[2],4) for a in range(3) if a!=axis)
-                    row[2].append(vertices[vertex])
+                if decorative:
+                    add_render_face(key,pts,axis,face)
+                elif not submerged_cellar_cap(name,pts):
+                    # Opposite windings are the same surface with DoubleSide.
+                    # Prefer upward-facing floors, then a textured surface.
+                    signature=tuple(sorted(pts))
+                    rank=(axis==1 and face==1, bool(key[1]))
+                    previous=structural_faces.get(signature)
+                    if previous is None or rank>previous[0]:
+                        structural_faces[signature]=(rank,key,pts,axis,face)
                 if not decorative and not paver:
                     add_box([min(p[a] for p in pts) for a in range(3)],
                             [max(p[a] for p in pts) for a in range(3)])
@@ -112,6 +131,8 @@ def walk(node,parent,depth=0):
     for inst in qa(node,"c:instance_node"):walk(ref(inst.get("url")),world,depth+1)
 scene=ref(q(root,"c:scene/c:instance_visual_scene").get("url"))
 for node in qa(scene,"c:node"):walk(node,I)
+for _,key,pts,axis,face in structural_faces.values():
+    add_render_face(key,pts,axis,face)
 meshes=list(meshes_by_key.values())
 assert meshes and boxes
 points=[p for row in meshes for p in row[1]]
@@ -141,7 +162,7 @@ cellar = {
 }
 render_meshes=[[color,texture,[v for point in positions for v in point],indices,uv]
                for (color,texture,_),positions,indices,uv in meshes]
-(dest/"cs-gunzone-cellars.json").write_text(json.dumps([render_meshes,boxes],separators=(",",":")))
+(dest/"cs-gunzone-cellars-fixed.json").write_text(json.dumps([render_meshes,boxes],separators=(",",":")))
 print("CS GUNZONE cellar floor",cellar)
 im=Image.new("RGB",(960,540),(40,47,45))
 d=ImageDraw.Draw(im)
@@ -222,7 +243,7 @@ MAP_DEFS.truong8x={
   lane:x=>x < -15?'L':x>15?'E':'M',
   sniper:[0,0,0],coverZ:25,heli:[45,27],cam:52,surface:()=> 'concrete',
   async build(){
-    const res=await fetch('truong8x/cs-gunzone-cellars.json');
+    const res=await fetch('truong8x/cs-gunzone-cellars-fixed.json');
     if(!res.ok)throw new Error('Không tải được CS GUNZONE: '+res.status);
     const [meshes,boxes]=await res.json();
     const loader=new THREE.TextureLoader();
