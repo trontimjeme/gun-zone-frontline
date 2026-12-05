@@ -130,16 +130,14 @@ js=r"""
 const truong8xBases=__BASES__;
 let truong8xSpawnFloors=null;
 function truong8xBuildSpawnFloors(){
-  const sizes=new Map();
-  for(let i=0;i<NAV.count;i++)sizes.set(NAV.comp[i],(sizes.get(NAV.comp[i])||0)+1);
   truong8xSpawnFloors=[[],[],[]];
   for(let i=0;i<NAV.count;i++){
-    const x=NAV.nx[i],y=NAV.ny[i],z=NAV.nz[i];
-    if(sizes.get(NAV.comp[i])<20)continue;
+    if(NAV.comp[i]!==NAV.mainComp)continue;
+    const y=NAV.ny[i];
     const f=y<1?0:y<5?1:2;
     if(f>=0&&NAV.adjStart[i+1]-NAV.adjStart[i]>=2)truong8xSpawnFloors[f].push(i);
   }
-  console.info('Truong8x spawn floor nodes',truong8xSpawnFloors.map(a=>a.length));
+  console.info('CS GUNZONE spawn floor nodes',truong8xSpawnFloors.map(a=>a.length));
 }
 function truong8xRandomSpawn(e){
   if(!truong8xSpawnFloors)return null;
