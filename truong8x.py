@@ -1,6 +1,6 @@
 """Convert the CS GUNZONE COLLADA scene during the production build."""
 from pathlib import Path
-import gzip, json, math, xml.etree.ElementTree as ET
+import gzip, json, math, shutil, xml.etree.ElementTree as ET
 from PIL import Image, ImageDraw
 source=Path(__file__).resolve().parent/"assets/CS_GUNZONE"
 dest=Path("dist/truong8x")
@@ -16,12 +16,32 @@ def mul(a,b): return [sum(a[i*4+k]*b[k*4+j] for k in range(4)) for i in range(4)
 I=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]
 scale=float(q(root,"c:asset/c:unit").get("meter"))
 assert q(root,"c:asset/c:up_axis").text.strip()=="Z_UP"
+# Reuse the project's Italy surfaces for selected architectural details.
+italy_surfaces = {
+    "AZONE_MAT_TRIM": ("limestone_trim", 1.5),
+    "AZONE_MAT_WOOD": ("aged_wood", 1.4),
+    "AZONE_MAT_ROOF": ("terracotta_roof", 1.8),
+    "AZONE_MAT_STONE": ("stone_blocks", 2),
+    "Color_D01": ("plaster_cream", 2),
+    "Pavers_Flagstone_Gray": ("floor_stone", 2),
+    "Groundcover_Rock_Crushed_2_inch": ("earth", 1.5),
+    "Pavers_Stone_Walk": ("cobblestone", 1.5),
+}
 materials={}
 for material in qa(root,"c:library_materials/c:material"):
     effect=ref(q(material,"c:instance_effect").get("url"))
     color=q(effect,".//c:diffuse/c:color")
-    rgb=tuple(max(0,min(255,round(float(v)*255))) for v in color.text.split()[:3])
-    materials[material.get("id")]=rgb
+    surface=italy_surfaces.get(material.get("name"))
+    if surface:
+        texture, repeat=surface
+        filename=f"italy_{texture}.png"
+        shutil.copy2(source.parent/"Truong8x"/"textures"/filename,dest/filename)
+        materials[material.get("id")]=((255,255,255),filename,repeat)
+    else:
+        assert color is not None, f"Missing material for {material.get('name')}"
+        rgb=tuple(max(0,min(255,round(float(v)*255))) for v in color.text.split()[:3])
+        materials[material.get("id")]=(rgb,None,0)
+cellar_floor=[]
 meshes_by_key={}
 vertices_by_key={}
 boxes=set()
@@ -58,12 +78,14 @@ def walk(node,parent,depth=0):
         paver=name.startswith("paver_")
         for symbol,positions,indices in geometry(ref(inst.get("url"))):
             key=binds[symbol]
-            row=meshes_by_key.setdefault(key,[key,[],[]])
+            row=meshes_by_key.setdefault(key,[key,[],[],[]])
             vertices=vertices_by_key.setdefault(key,{})
             transformed=[]
             for point in positions:
                 x,y,z=[sum(world[a*4+b]*point[b] for b in range(3))+world[a*4+3] for a in range(3)]
                 transformed.append(tuple(round(v*scale,3) for v in (x,z,-y)))
+            if name=="SAN_HAM_MO_RONG":
+                cellar_floor.extend(transformed)
             if paver:
                 add_box([min(p[a] for p in transformed) for a in range(3)],
                         [max(p[a] for p in transformed) for a in range(3)])
@@ -80,6 +102,8 @@ def walk(node,parent,depth=0):
                     if vertex not in vertices:
                         vertices[vertex]=len(row[1])
                         row[1].append(list(point))
+                        if key[1]:
+                            row[3].extend(round(point[a]/key[2],4) for a in range(3) if a!=axis)
                     row[2].append(vertices[vertex])
                 if not decorative and not paver:
                     add_box([min(p[a] for p in pts) for a in range(3)],
@@ -107,9 +131,18 @@ bounds={"x0":-hx-1,"x1":hx+1,"z0":-hz-1,"z1":hz+1}
 assert all(isinstance(v,int) for v in bounds.values())
 assert (2*hx+2)*(2*hz+2)<250000, 'Map navigation grid too large'
 teams={t:[[sign*hx*.7,0,hz*f] for f in (-.4,-.2,0,.2,.4)] for t,sign in (("CT",-1),("T",1))}
-render_meshes=[[color,[v for point in positions for v in point],indices] for color,positions,indices in meshes]
-(dest/"cs-gunzone.json").write_text(json.dumps([render_meshes,boxes],separators=(",",":")))
-(dest/"spawn_points.json").write_text(json.dumps({"teams":teams}))
+assert cellar_floor, "Missing SAN_HAM_MO_RONG in CS GUNZONE"
+cellar = {
+    "x0": round(min(p[0] for p in cellar_floor)-cx,3),
+    "x1": round(max(p[0] for p in cellar_floor)-cx,3),
+    "z0": round(min(p[2] for p in cellar_floor)-cz,3),
+    "z1": round(max(p[2] for p in cellar_floor)-cz,3),
+    "y": max(p[1] for p in cellar_floor),
+}
+render_meshes=[[color,texture,[v for point in positions for v in point],indices,uv]
+               for (color,texture,_),positions,indices,uv in meshes]
+(dest/"cs-gunzone-cellars.json").write_text(json.dumps([render_meshes,boxes],separators=(",",":")))
+print("CS GUNZONE cellar floor",cellar)
 im=Image.new("RGB",(960,540),(40,47,45))
 d=ImageDraw.Draw(im)
 s=min(440/hx,240/hz)
@@ -128,78 +161,87 @@ def patch(path, old, new):
 
 js=r"""
 const truong8xBases=__BASES__;
-let truong8xSpawnFloors=null;
-function truong8xBuildSpawnFloors(){
-  truong8xSpawnFloors=[[],[],[]];
-  for(let i=0;i<NAV.count;i++){
-    if(NAV.comp[i]!==NAV.mainComp)continue;
-    const y=NAV.ny[i];
-    const f=y<1?0:y<5?1:2;
-    if(f>=0&&NAV.adjStart[i+1]-NAV.adjStart[i]>=2)truong8xSpawnFloors[f].push(i);
-  }
-  console.info('CS GUNZONE spawn floor nodes',truong8xSpawnFloors.map(a=>a.length));
-}
-function truong8xRandomSpawn(e){
-  if(!truong8xSpawnFloors)return null;
-  const ctx=spawnCtx(e),team=spawnBase(e.team);
-  const floors=truong8xSpawnFloors.filter(a=>a.length);
-  // Randomize floor first rather than favoring the floor with the most nodes.
-  for(let pass=0;pass<2;pass++){
-    const order=floors.slice();
-    for(let k=order.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[order[j],order[k]]=[order[k],order[j]];}
-    for(const floor of order){
-      for(let k=0;k<Math.min(80,floor.length*2);k++){
-        const i=floor[Math.floor(Math.random()*floor.length)],x=NAV.nx[i],y=NAV.ny[i],z=NAV.nz[i];
-        if(MATCH.mode!=='ffa'&&(team===0?x> -2:x<2))continue;
-        if(entities.some(o=>o!==e&&o.alive&&!o.off&&Math.abs(o.pos.y-y)<1.8&&Math.hypot(o.pos.x-x,o.pos.z-z)<2))continue;
-        if(ctx.foes.some(o=>Math.abs(o.pos.y-y)<2.5&&Math.hypot(o.pos.x-x,o.pos.z-z)<6))continue;
-        if(!pass&&spawnSeen(ctx,x,z,y))continue;
-        return new V3(x,y,z);
-      }
-    }
-  }
-  return null;
+const gunzoneCellar=__CELLAR__;
+let gunzoneTeamNodes=null;
+function gunzoneInCellar(x,y,z){
+  const c=gunzoneCellar;
+  return x>=c.x0 && x<=c.x1 && z>=c.z0 && z<=c.z1 && Math.abs(y-c.y)<.22;
 }
 function truong8xPlaceTeams(){
-  truong8xBuildSpawnFloors();
+  gunzoneTeamNodes=[[],[]];
+  for(let i=0;i<NAV.count;i++){
+    if(NAV.comp[i]!==NAV.mainComp || NAV.adjStart[i+1]-NAV.adjStart[i]<2)continue;
+    const x=NAV.nx[i],y=NAV.ny[i],z=NAV.nz[i];
+    if(gunzoneInCellar(x,y,z))gunzoneTeamNodes[0].push(i);
+    else if(x>2 && y>gunzoneCellar.y+1)gunzoneTeamNodes[1].push(i);
+  }
   for(let team=0;team<2;team++){
+    const nodes=gunzoneTeamNodes[team];
+    if(!nodes.length)throw new Error('CS GUNZONE: thiếu điểm xuất phát cho đội '+team);
     const slots=[];
     const bases=truong8xBases[team];
     for(const [x,y,z] of [...bases,...bases.map(([x,y,z])=>[x+(team?-2:2),y,z])]){
       let best=-1,score=Infinity;
-      for(let i=0;i<NAV.count;i++){
-        if(NAV.comp[i]!==NAV.mainComp)continue;
+      for(const i of nodes){
         const nx=NAV.nx[i],nz=NAV.nz[i],ny=NAV.ny[i];
-        if(team===0?nx>=0:nx<=0)continue;
         if(slots.some(([sx,sz])=>(sx-nx)**2+(sz-nz)**2<2.25))continue;
-        const v=(nx-x)**2+(nz-z)**2+4*(ny-y)**2;
-        if(v<score){score=v;best=i;}
+        const distance=(nx-x)**2+(nz-z)**2+4*(ny-y)**2;
+        if(distance<score){score=distance;best=i;}
       }
       if(best>=0)slots.push([NAV.nx[best],NAV.nz[best]]);
     }
-    if(!slots.length)throw new Error('CS GUNZONE: không có điểm xuất phát hợp lệ cho đội '+team);
     SPAWNS[team]=slots;
   }
+}
+function truong8xRandomSpawn(e){
+  if(!gunzoneTeamNodes)return null;
+  const ctx=spawnCtx(e);
+  const nodes=MATCH.mode==='ffa'?gunzoneTeamNodes.flat():gunzoneTeamNodes[e.team];
+  if(!nodes?.length)return null;
+  const start=Math.floor(Math.random()*nodes.length);
+  for(let pass=0;pass<3;pass++){
+    for(let k=0;k<nodes.length;k++){
+      const i=nodes[(start+k)%nodes.length],x=NAV.nx[i],y=NAV.ny[i],z=NAV.nz[i];
+      if(entities.some(o=>o!==e&&o.alive&&!o.off&&Math.abs(o.pos.y-y)<1.8&&Math.hypot(o.pos.x-x,o.pos.z-z)<1.25))continue;
+      if(pass<2&&ctx.foes.some(o=>Math.abs(o.pos.y-y)<2.5&&Math.hypot(o.pos.x-x,o.pos.z-z)<6))continue;
+      if(!pass&&spawnSeen(ctx,x,z,y))continue;
+      return new V3(x,y,z);
+    }
+  }
+  // A crowded base still keeps its team on the correct floor.
+  const i=nodes[start];
+  return new V3(NAV.nx[i],NAV.ny[i],NAV.nz[i]);
 }
 MAPS.push({id:'truong8x',name:'CS GUNZONE',tag:'Đối kháng',desc:'Hai đội đối kháng.',nostalgia:'CS GUNZONE',ok:true});
 MAP_DEFS.truong8x={
   type:'mid',bounds:__BOUNDS__,void:{kill:__KILL__},
   splat:__SPLAT__,
-  textures:MAP_DEFS.sable.textures,skyPhoto:{...MAP_DEFS.italy.skyPhoto},atmo:{...MAP_DEFS.italy.atmo},
+  textures:MAP_DEFS.sable.textures,skyPhoto:{...MAP_DEFS.italy.skyPhoto,horizonDrop:.16},atmo:{...MAP_DEFS.italy.atmo},
   spawns:truong8xBases[0].map(([x,y,z])=>[x,z]),
   poi:[[0,0,0,'M']],zones:[['Đối kháng',__ZONE__]],
   lane:x=>x < -15?'L':x>15?'E':'M',
   sniper:[0,0,0],coverZ:25,heli:[45,27],cam:52,surface:()=> 'concrete',
   async build(){
-    const res=await fetch('truong8x/cs-gunzone.json');
+    const res=await fetch('truong8x/cs-gunzone-cellars.json');
     if(!res.ok)throw new Error('Không tải được CS GUNZONE: '+res.status);
     const [meshes,boxes]=await res.json();
-    for(const [[r,g,b],positions,indices] of meshes){
+    const loader=new THREE.TextureLoader();
+    const textures=new Map(await Promise.all([...new Set(meshes.map(row=>row[1]).filter(Boolean))].map(async file=>{
+      const texture=await loader.loadAsync('truong8x/'+file);
+      texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+      texture.encoding=THREE.sRGBEncoding;
+      return [file,texture];
+    })));
+    const unowned=new Set(textures.keys());
+    for(const [[r,g,b],file,positions,indices,uv] of meshes){
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
       geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
       const color=new THREE.Color((r<<16)|(g<<8)|b).convertSRGBToLinear();
-      const material=new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide});
+      const map=textures.get(file) || null;
+      if(map)geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      const material=new THREE.MeshStandardMaterial({color,map,roughness:1,side:THREE.DoubleSide});
+      if(map && unowned.delete(file))material.addEventListener('dispose',()=>map.dispose());
       const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=true;mapAdd(mesh);
     }
     for(const [x0,x1,y0,y1,z0,z1] of boxes)COL.push({x0,x1,y0,y1,z0,z1,m:'stone',ray:false});
@@ -207,13 +249,13 @@ MAP_DEFS.truong8x={
 };
 """
 p=Path("src/02yz-italy.js")
-p.write_text(p.read_text()+"\n"+js.replace("__BASES__",json.dumps([teams["CT"],teams["T"]])).replace("__BOUNDS__",json.dumps(bounds)).replace("__KILL__",str(math.floor(lo[1])-3)).replace("__SPLAT__",json.dumps(dict(x0=-hx-2,z0=-hz-2,w=2*hx+4,d=2*hz+4,ppm=4))).replace("__ZONE__",','.join(map(str,[-hx,hx,-hz,hz]))))
+p.write_text(p.read_text()+"\n"+js.replace("__BASES__",json.dumps([teams["CT"],teams["T"]])).replace("__CELLAR__",json.dumps(cellar)).replace("__BOUNDS__",json.dumps(bounds)).replace("__KILL__",str(math.floor(lo[1])-3)).replace("__SPLAT__",json.dumps(dict(x0=-hx-2,z0=-hz-2,w=2*hx+4,d=2*hz+4,ppm=4))).replace("__ZONE__",','.join(map(str,[-hx,hx,-hz,hz]))))
 patch("src/09a-loading.js","if (id === 'italy' || id === 'csdrone') italyPlaceTeams();","if (id === 'italy' || id === 'csdrone') italyPlaceTeams(); else if (id === 'truong8x') truong8xPlaceTeams();")
 patch("src/01-core.js","['italy', 'simoun'].includes(Settings.map)","['italy', 'simoun', 'csdrone', 'truong8x'].includes(Settings.map)")
 patch("src/09e-menus.js","MAPS.filter(m=>m.id==='italy'||m.id==='csdrone')","MAPS.filter(m=>m.id==='italy'||m.id==='csdrone'||m.id==='truong8x')")
 patch("src/09e-menus.js","title.textContent=m.id==='csdrone'?'CS DRONE':'CS ITALY 1.6'","title.textContent=m.id==='truong8x'?'CS GUNZONE':m.id==='csdrone'?'CS DRONE':'CS ITALY 1.6'")
 patch("src/09e-menus.js","(m.id==='csdrone'?'CS DRONE':'CS ITALY')","(m.id==='truong8x'?'CS GUNZONE':m.id==='csdrone'?'CS DRONE':'CS ITALY')")
-patch("src/09a-loading.js","function mapUnload() {","function mapUnload() {\n  truong8xSpawnFloors=null;")
+patch("src/09a-loading.js","function mapUnload() {","function mapUnload() {\n  gunzoneTeamNodes=null;")
 
 # Force the CPU/GPU text overlay off globally without touching dynamic resolution.
 p=Path("shell.html")
@@ -221,5 +263,15 @@ p.write_text(p.read_text().replace("</style>","#perf{display:none!important}</st
 patch("src/09-game.js","if (Settings.perf) updatePerfHud();","if (false) updatePerfHud();")
 patch("src/09zo-perfs.js","PFR.on = !!Settings.perf;","PFR.on = false;")
 patch("src/09i-modes.js","function chooseSpawn(e) {","function chooseSpawn(e) {\n  if(CURMAP.id==='truong8x'){const p=truong8xRandomSpawn(e);if(p)return p;}")
+
+# Offset this map's visible panorama while keeping the HDRI lighting orientation.
+patch("src/02z-load.js", "P.gain || 1, 0, 0", "P.gain || 1, 0, P.horizonDrop || 0")
+patch("src/01-core.js",
+      "if (h > -0.01) {\n        vec2 st =",
+      "float photoHeight = h + uSkyP.w;\n      if (photoHeight > -0.01) {\n        vec2 st =")
+patch("src/01-core.js", "asin(clamp(h, 0.0, 1.0)) * 0.63661977",
+      "asin(clamp(photoHeight, 0.0, 1.0)) * 0.63661977")
+patch("src/01-core.js", "smoothstep(-0.005, 0.035, h) * (1.0 - uSkyP.z)",
+      "smoothstep(-0.005, 0.035, photoHeight) * (1.0 - uSkyP.z)")
 
 print("CS GUNZONE registered in map slot 3.")
