@@ -1,0 +1,1 @@
+window.azoneUltraMap=async function(){if(typeof MATCH==='undefined'||MATCH.state!=='menu')return null;await mapEnsure('italyreal');if(!MAPL.root||MAPL.state!=='ready')throw Error('Map not ready');MAPL.root.updateMatrixWorld(true);return {root:MAPL.root,THREE,art:MAP_DEFS.italyreal.art};};
