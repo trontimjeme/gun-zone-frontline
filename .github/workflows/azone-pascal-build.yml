@@ -28,6 +28,83 @@ jobs:
         run: sh -n tools/azone-map-editor/build-pascal.sh
       - name: Build and smoke test pinned upstream
         run: sh tools/azone-map-editor/build-pascal.sh "$RUNNER_TEMP/azone-pascal"
+      - name: Browser acceptance (Chromium)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/azone-browser"
+          cd "$RUNNER_TEMP/azone-browser"
+          npm install --no-audit --no-fund --save-exact playwright@1.56.1
+          npx playwright install --with-deps chromium
+          cd "$RUNNER_TEMP/azone-pascal/apps/editor"
+          export PASCAL_DATA_DIR="$(mktemp -d)"
+          export PASCAL_ADMIN_PASSWORD="" PASCAL_AUTH="" PASCAL_SCENE_API_TOKEN=""
+          node "$(node -p "require.resolve('next/dist/bin/next')")" start -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/azone-browser/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -rf "$PASCAL_DATA_DIR"' EXIT
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3100/api/health; then break; fi
+            sleep 1
+          done
+          cd "$RUNNER_TEMP/azone-browser"
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          import assert from 'node:assert/strict';
+          import { writeFile } from 'node:fs/promises';
+          const origin = 'http://127.0.0.1:3100';
+          const levelId = 'level_smoke';
+          const response = await fetch(origin + '/api/scenes', {
+            method: 'POST', headers: {'content-type':'application/json'},
+            body: JSON.stringify({id:'azone-browser',name:'AZONE browser acceptance',graph:{
+              nodes:{[levelId]:{object:'node',id:levelId,type:'level',level:0,children:[]}},
+              rootNodeIds:[levelId]}})
+          });
+          assert.equal(response.status,201,await response.text());
+          const browser = await chromium.launch({args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+          const page = await browser.newPage({viewport:{width:1440,height:900}});
+          const errors = [];
+          page.on('pageerror', e => errors.push(e.message));
+          page.on('console', m => { if(m.type()==='error') errors.push(m.text()); });
+          try {
+            await page.addInitScript(() => {
+              window.__azoneContexts = [];
+              const original = HTMLCanvasElement.prototype.getContext;
+              HTMLCanvasElement.prototype.getContext = function(type,...args) {
+                const ctx = original.call(this,type,...args);
+                if(ctx && ['webgl','webgl2','experimental-webgl'].includes(type))
+                  window.__azoneContexts.push({canvas:this,ctx,type});
+                return ctx;
+              };
+            });
+            const nav = await page.goto(origin+'/project/azone-browser',{waitUntil:'domcontentloaded'});
+            assert.equal(nav.status(),200);
+            await page.waitForFunction(() => window.__azoneContexts.some(({canvas,ctx}) =>
+              canvas.isConnected && canvas.width>0 && canvas.height>0 && !ctx.isContextLost()),{},{timeout:90000});
+            await page.waitForTimeout(3000);
+            const result = await page.evaluate(() => ({
+              url:location.href, primary:getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),
+              contexts:window.__azoneContexts.filter(({canvas,ctx})=>canvas.isConnected&&!ctx.isContextLost()).map(({canvas,type})=>({type,width:canvas.width,height:canvas.height}))
+            }));
+            assert.match(result.primary,/^#(?:80633c|c4ad83)$/i);
+            assert.ok(result.contexts.length);
+            assert.deepEqual(errors,[]);
+          } finally {
+            await page.screenshot({path:'editor.png'}).catch(()=>{});
+            await writeFile('browser-errors.json',JSON.stringify(errors,null,2));
+            await browser.close();
+          }
+          JS
+      - name: Retain browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: azone-browser-evidence
+          path: |
+            ${{ runner.temp }}/azone-browser/editor.png
+            ${{ runner.temp }}/azone-browser/browser-errors.json
+            ${{ runner.temp }}/azone-browser/server.log
+          if-no-files-found: warn
+          retention-days: 7
       - name: Package tested Pascal workspace
         run: |
           tar --exclude=.git --exclude=node_modules --exclude=.turbo --exclude=.next/cache -czf "$RUNNER_TEMP/azone-pascal-tested.tar.gz" -C "$RUNNER_TEMP" azone-pascal
