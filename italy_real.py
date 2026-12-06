@@ -18,13 +18,13 @@ sable += """
    collision, bot routes and all other map visual settings. */
 const ITALY_REAL_ATMO = {
   ...ATMO_SABLE,
-  sun: [-0.62, 0.33, 0.5],
-  sunColor: 0xffe1ad,
-  sunI: 1.65,
+  sun: [-0.62, 0.29, 0.5],
+  sunColor: 0xffd2a0,
+  sunI: 2.05,
   vmSun: 0xffe0b2,
   fog: [0.72, 0.69, 0.65],
-  fogD: 0.0038,
-  fogSun: 0.24,
+  fogD: 0.0025,
+  fogSun: 0.38,
   hemi: [0xa8c2d8, 0x72614e, 0.7],
   vmHemi: [0xb4cadc, 0x72614e],
   sky: {
@@ -38,12 +38,12 @@ const ITALY_REAL_ATMO = {
     disk: [7, 6, 4]
   },
   lit: false,
-  lamps: 0.15,
-  winLit: 0.08,
+  lamps: 0.45,
+  winLit: 0.16,
   bounce: [0.42, 0.38, 0.31],
-  grade: { lo: [0.94, 0.97, 1.03], hi: [1.06, 1.03, 0.97], exp: 1.02, sat: 1.04, con: 1.08 },
+  grade: { lo: [0.94, 0.97, 1.03], hi: [1.06, 1.03, 0.97], exp: 1.02, sat: 1.06, con: 1.12 },
   rays: [1.0, 0.88, 0.68],
-  bloom: [0.16, 0.45, 1.0]
+  bloom: [0.24, 0.45, 1.0]
 };
 MAP_DEFS.italyreal = {
   ...MAP_DEFS.sable,
