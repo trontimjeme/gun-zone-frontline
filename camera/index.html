@@ -78,9 +78,18 @@ html.playing body{position:fixed;inset:0;width:100%;height:100%;-webkit-touch-ca
 #game,#game button{touch-action:none;-webkit-touch-callout:none}
 #tools select,#game #tools #pick,#mode{font-size:16px}
 #tools,#tools label{touch-action:pan-y}
+#damage{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:5;background:radial-gradient(ellipse at center,#ff00000a 12%,#e1000040 54%,#cb0000ed 100%)}
+#game.defeated #damage{background:radial-gradient(ellipse,#d00000b0,#760000 70%);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px)}
+#game.defeated{animation:fadeScene 2.3s ease forwards}
+@keyframes fadeScene{from{background-color:transparent}to{background-color:#160002ec}}
+#game.finished footer,#game.finished #aim,#game.finished #zoom,#game.finished #gun,#game.finished #burst{display:none}
+#game.finished #feedback,#game.finished #result,#game.finished #score{z-index:6;color:white}
+#game.finished #feedback{top:41%;font:900 clamp(23px,7vmin,42px) system-ui}
+#game.finished #result{top:63%}
+#game.finished #score{top:20%}
 </style>
 <div id="range"></div><video muted playsinline autoplay></video>
-<div id="game" hidden><button id="result" hidden>Rời trận</button>
+<div id="game" hidden><div id="damage" aria-hidden="true"></div><button id="result" hidden>Rời trận</button>
 <canvas id="fx"></canvas><div id="target" class="center"></div>
 <div id="burst" hidden class="center"></div>
 <canvas id="gun"></canvas>
@@ -100,7 +109,7 @@ html.playing body{position:fixed;inset:0;width:100%;height:100%;-webkit-touch-ca
 <p id="info">Xoay ngang điện thoại. Giữ vùng chơi để ngắm, thả tay để về 1×. Chạm số đạn để chọn vật liệu, đổi súng hoặc thoát. Camera chỉ hiển thị trên máy, không ghi hình.</p>
 <select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option><option value="duel">Đối kháng 1v1 · Hai điện thoại</option></select>
 <div id="room" hidden>
-<p>Kéo bia vào tâm hoặc xoay máy để ngắm. Trúng 5 bia trước là thắng. Chỉ gửi dữ liệu trận đấu qua WebRTC. Cần Internet để ghép máy qua PeerJS.</p>
+<p>Hai người cùng chơi tại chỗ. Chỉ để đối thủ trong khung hình vì game không phân biệt người đi ngang. Trúng 5 lần để thắng. Ảnh xử lý trên máy, chỉ gửi điểm và trạng thái qua mạng.</p>
 <nav id="pair"><button id="create">Tạo phòng</button><input id="code" type="text" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" aria-label="Mã phòng"><button id="join">Vào phòng</button></nav>
 <nav><strong id="roomNo"></strong><button id="leave" hidden>Rời phòng</button></nav>
 </div>
@@ -378,10 +387,89 @@ function draw(t){
     $('burst').style.filter=def.redPulse?'hue-rotate(-40deg)':def.recharge?'hue-rotate(165deg)':''
   }
 }
+// Analyze only the frame captured on a trigger event. No camera frames leave the device.
+let visionLoader
+function visionScript(){
+  if(window.SelfieSegmentation)return Promise.resolve()
+  if(!visionLoader)visionLoader=new Promise((resolve,reject)=>{
+    const tag=document.createElement('script')
+    tag.src='vision/selfie_segmentation.js'
+    tag.onload=resolve
+    tag.onerror=()=>{visionLoader=null;tag.remove();reject(Error('vision'))}
+    document.head.appendChild(tag)
+  })
+  return visionLoader
+}
+function insideSilhouette(mask){
+  const w=96,h=96
+  const ctx=mask.getContext('2d',{willReadFrequently:true})
+  const pixels=ctx.getImageData(0,0,w,h).data
+  let center=0,area=0
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    if(pixels[(w*j+i)*4+3]<175)continue
+    area++
+    if(i>=46&&i<=49&&j>=46&&j<=49)center++
+  }
+  return area>90&&area<w*h*.94&&center>=12
+}
+async function prepareVision(m){
+  await visionScript()
+  if(match!==m)return
+  const net=m.net=new SelfieSegmentation({locateFile:file=>new URL('vision/'+file,location.href).href})
+  const snap=m.snap=document.createElement('canvas')
+  const mask=document.createElement('canvas')
+  mask.width=mask.height=96
+  const ctx=mask.getContext('2d',{willReadFrequently:true})
+  net.setOptions({modelSelection:0,selfieMode:false})
+  net.onResults(result=>{
+    if(match!==m||!result.segmentationMask)return
+    ctx.clearRect(0,0,96,96)
+    ctx.drawImage(result.segmentationMask,0,0,96,96)
+    m.contact=insideSilhouette(mask)
+    m.processed=true
+  })
+  await net.initialize()
+  if(match===m)await inspectFrame(m,true)
+}
+async function inspectFrame(m,warm=false){
+  if(m.busy||match!==m||!m.net||!video.videoWidth||video.readyState<2){
+    if(warm)throw Error('camera')
+    return
+  }
+  m.busy=true
+  m.contact=m.processed=false
+  try{
+    const k=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight))
+    const c=m.snap,w=Math.round(video.videoWidth*k),h=Math.round(video.videoHeight*k)
+    if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+    c.getContext('2d').drawImage(video,0,0,w,h)
+    await m.net.send({image:c})
+    if(match!==m)return
+    if(!m.processed)throw Error('mask')
+    if(warm||m.phase!=='live'||!m.contact)return
+    if(m.host)award(m,0)
+    else m.link.send({k:'hit',n:m.points[1]})
+  }finally{
+    m.busy=false
+    if(match!==m)m.net?.close().catch(()=>{})
+  }
+}
+function damage(dead){
+  const red=$('damage')
+  red.getAnimations().forEach(a=>a.cancel())
+  if(dead){
+    $('game').classList.add('defeated')
+    red.animate([{opacity:.4},{opacity:1,offset:.24},{opacity:.72}],{duration:2300,fill:'forwards'})
+  }else{
+    red.animate([{opacity:.96},{opacity:.52,offset:.28},{opacity:0}],{duration:510,easing:'ease-out'})
+  }
+}
+
 let match=null
 function lobby(){
   const two=$('mode').value==='duel'
   $('room').hidden=!two
+  $('demo').hidden=two
   $('info').hidden=two
   $('testAudio').hidden=two
   $('pair').hidden=!!match
@@ -394,7 +482,10 @@ $('mode').onchange=()=>{$('status').textContent='';lobby()}
 function leave(){
   const m=match
   match=null
+  $('damage').getAnimations().forEach(a=>a.cancel())
+  $('game').classList.remove('defeated','finished')
   if(m){
+    if(m.net&&!m.busy)m.net.close().catch(()=>{})
     clearInterval(m.timer)
     m.link?.close()
     m.peer.destroy()
@@ -406,7 +497,7 @@ function pair(host){
   const code=host?String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000):$('code').value.trim()
   if(!/^\d{6}$/.test(code)){$('status').textContent='Nhập đủ 6 số từ máy tạo phòng.';return}
   if(!window.Peer||!window.RTCPeerConnection){$('status').textContent='Không tải được WebRTC. Hãy mở bằng Safari hoặc Chrome.';return}
-  const id='gzcam-v1-'+code
+  const id='gzcam-v2-'+code
   const peer=new Peer(host?id:'gzguest-'+crypto.getRandomValues(new Uint32Array(3)).join('-'),{secure:true})
   const m=match={peer,host,code,me:host?0:1,points:[0,0],phase:'wait',last:Date.now(),lastHit:[-1000,-1000]}
   lobby()
@@ -424,7 +515,7 @@ function pair(host){
       if(match!==m)return
       m.last=Date.now()
       lobby()
-      $('status').textContent='Đã ghép máy. Cả hai cùng bấm Mở camera hoặc Thử không camera.'
+      $('status').textContent='Đã ghép máy. Cả hai cùng bấm Mở camera.'
     })
     c.on('data',d=>{
       if(match!==m||!d||typeof d!=='object')return
@@ -432,7 +523,7 @@ function pair(host){
       if(d.k==='ready'){m.other=true;begin(m)}
       if(d.k==='go'&&!host&&m.local&&m.phase==='wait')countdown(m)
       if(d.k==='hit'&&host&&d.n===m.points[1])award(m,1)
-      if(d.k==='score'&&!host&&m.phase==='live'&&Array.isArray(d.p)&&d.p.length===2&&d.p.every((n,i)=>Number.isInteger(n)&&n>=m.points[i]&&n<=5)&&d.p[0]+d.p[1]===m.points[0]+m.points[1]+1)applyScore(m,d.p)
+      if(d.k==='score'&&!host&&['count','live'].includes(m.phase)&&Array.isArray(d.p)&&d.p.length===2&&d.p.every((n,i)=>Number.isInteger(n)&&n>=m.points[i]&&n<=5)&&d.p[0]+d.p[1]===m.points[0]+m.points[1]+1)applyScore(m,d.p)
     })
     c.on('close',()=>fail('Đối thủ đã rời phòng.'))
     c.on('error',()=>fail('Mất kết nối với đối thủ.'))
@@ -474,20 +565,22 @@ function applyScore(m,p){
   m.points=p
   feedback=performance.now()+440
   $('feedback').textContent=mine?'+1 ĐIỂM':'−20 HP'
-  if(!mine)$('game').animate([{boxShadow:'inset 0 0 90px #ff3030'},{boxShadow:'none'}],{duration:390})
+  if(!mine)damage(p[1-m.me]===5)
   if(p.includes(5)){
     m.phase='done'
+    $('game').classList.add('finished')
+    clearMarks()
     releaseControls()
     $('tools').close()
   }
 }
 function duelHUD(m,t){
   if(m.phase==='count'&&t>=m.go){
-    m.phase='live';spawn();held=null;feedback=0
+    m.phase='live';held=null;feedback=0
   }
   const a=m.points[m.me],b=m.points[1-m.me]
   $('score').textContent='Bạn '+(100-20*b)+' HP   ·   '+a+' – '+b+'   ·   Đối thủ '+(100-20*a)+' HP'
-  $('target').hidden=m.phase!=='live'
+  $('target').hidden=true
   if(m.phase!=='live'){
     feedback=Infinity
     $('feedback').textContent=m.phase==='wait'?'Chờ máy kia vào trận…':m.phase==='count'?Math.ceil((m.go-t)/1000):a===5?'THẮNG  '+a+' – '+b:'THUA  '+a+' – '+b
@@ -541,13 +634,14 @@ addEventListener('deviceorientation',e=>{
 })
 async function start(camera){
   if(match){
+    if(!camera)return
     if(!match.link?.open||match.starting)return
     match.starting=true
   }else stop()
   if(!window.armory)return stop('Thiếu dữ liệu súng 3D. Hãy tải lại trang.')
   if(!renderer)try{setup()}catch(e){console.error(e);return stop('Không khởi tạo được WebGL. Hãy mở trong Safari hoặc Chrome.')}
   const id=session
-  practice=!!match||$('mode').value==='practice'
+  practice=!match&&$('mode').value==='practice'
   $('start').disabled=true
   $('status').textContent='Đang mở…'
   unlock()
@@ -569,19 +663,28 @@ async function start(camera){
     }catch{if(id===session)stop('Không mở được camera. Kiểm tra quyền camera hoặc thử không camera.');return}
   }
   if(id!==session)return
+  if(match){
+    $('status').textContent='Đang tải chế độ nhận hình người…'
+    const m=match
+    const timeout=setTimeout(()=>{if(match===m)stop('Tải quá lâu. Kiểm tra mạng rồi tạo phòng mới.')},45000)
+    try{await prepareVision(m)}
+    catch(e){if(match===m)stop('Không mở được chế độ nhận hình người. Hãy tải lại trang trong Safari hoặc Chrome.');return}
+    finally{clearTimeout(timeout)}
+    if(match!==m||id!==session)return
+  }
   running=true
   lockScreen(true)
   $('menu').hidden=true
   $('game').hidden=false
   $('target').hidden=!practice
-  $('score').hidden=!practice
+  $('score').hidden=!practice&&!match
   ready.clear();ammo=def.mag;lastShot=-10000
   shots=hits=loaded=next=flash=0
   const now=performance.now()
   end=now+60000
   feedback=now+2000
   $('feedback').textContent=practice?'Kéo để ngắm bia':''
-  spawn()
+  if(practice)spawn();else x=y=0
   if(match){
     match.local=true
     match.link.send({k:'ready'})
@@ -594,7 +697,7 @@ async function start(camera){
     if(loaded&&t>=loaded){loaded=0;ammo=def.mag}
     if(held!=null&&def.auto)shoot(t)
     $('ammo').textContent=loaded?'Đang nạp…':ammo+' / '+def.mag
-    $('score').textContent=practice?hits+' BIA · '+Math.ceil((end-t)/1000)+'s':shots+' PHÁT'
+    if(!match)$('score').textContent=practice?hits+' BIA · '+Math.ceil((end-t)/1000)+'s':shots+' PHÁT'
     if(match){
       duelHUD(match,t)
       $('result').hidden=match.phase!=='done'
@@ -708,15 +811,17 @@ function shoot(t){
   if(!running||loaded||t<next||(match&&match.phase!=="live"))return
   if(!ammo)return reload()
   lastShot=t;next=t+60000/def.rpm;flash=t+(def.recharge?175:44);ammo--;shots++;bang()
-  impact(t)
-  if(practice&&Math.hypot(x*innerWidth,y*innerHeight)<=.075*Math.min(innerWidth,innerHeight)){
-    if(match){
-      if(t-(match.sent??-1000)<200)return
-      match.sent=t
-      spawn()
-      if(match.host)award(match,0)
-      else match.link.send({k:'hit',n:match.points[1]})
-    }else{hits++;spawn();feedback=t+300;$('feedback').textContent='+1'}
+  if(match){
+    const m=match
+    if(!m.busy&&t-(m.sent??-1000)>=200){
+      m.sent=t
+      inspectFrame(m).catch(()=>{if(match===m)stop('Không đọc được hình ảnh. Vui lòng mở lại camera.')})
+    }
+  }else{
+    impact(t)
+    if(practice&&Math.hypot(x*innerWidth,y*innerHeight)<=.075*Math.min(innerWidth,innerHeight)){
+      hits++;spawn();feedback=t+300;$('feedback').textContent='+1'
+    }
   }
   if(!ammo)reload()
 }
