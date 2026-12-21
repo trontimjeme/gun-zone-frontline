@@ -22,6 +22,10 @@ python3 "$root/italy_real.py"
 python3 "$root/cs_italy_style.py"
 python3 "$root/pulse_h03.py"
 python3 "$root/camera/extract.py" "$root/dist/camera"
+npm pack --silent --ignore-scripts peerjs@1.5.5 >peer-archive
+tar -xzf "$(cat peer-archive)" package/dist/peerjs.min.js package/LICENSE
+cp package/dist/peerjs.min.js "$root/dist/camera/peerjs.min.js"
+cp package/LICENSE "$root/dist/camera/PeerJS-LICENSE.txt"
 if [ "${VERCEL_GIT_COMMIT_REF:-}" = "feat/gunzone-camera" ]; then
   cp -R "$root/dist/camera/." "$root/dist/"
   exit 0
