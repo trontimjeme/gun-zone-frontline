@@ -87,6 +87,8 @@ html.playing body{position:fixed;inset:0;width:100%;height:100%;-webkit-touch-ca
 #game.finished #feedback{top:41%;font:900 clamp(23px,7vmin,42px) system-ui}
 #game.finished #result{top:63%}
 #game.finished #score{top:20%}
+#score{white-space:pre;text-align:center;line-height:1.45;font-variant-numeric:tabular-nums;background:#080c1599;border-radius:12px;padding:5px 14px;top:max(8px,env(safe-area-inset-top,0px))}
+#game.finished #feedback{font-size:clamp(19px,5.4vmin,36px)}
 </style>
 <div id="range"></div><video muted playsinline autoplay></video>
 <div id="game" hidden><div id="damage" aria-hidden="true"></div><button id="result" hidden>Rời trận</button>
@@ -109,7 +111,7 @@ html.playing body{position:fixed;inset:0;width:100%;height:100%;-webkit-touch-ca
 <p id="info">Xoay ngang điện thoại. Giữ vùng chơi để ngắm, thả tay để về 1×. Chạm số đạn để chọn vật liệu, đổi súng hoặc thoát. Camera chỉ hiển thị trên máy, không ghi hình.</p>
 <select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option><option value="duel">Đối kháng 1v1 · Hai điện thoại</option></select>
 <div id="room" hidden>
-<p>Hai người cùng chơi tại chỗ. Chỉ để đối thủ trong khung hình vì game không phân biệt người đi ngang. Trúng 5 lần để thắng. Ảnh xử lý trên máy, chỉ gửi điểm và trạng thái qua mạng.</p>
+<p>Hai người cùng chơi tại chỗ. Chỉ để đối thủ trong khung hình vì game không phân biệt người đi ngang. Trận 10 phút. Hạ đối thủ được 1 điểm. Hồi sinh sau 10 giây. Ảnh xử lý trên máy, chỉ gửi điểm và trạng thái qua mạng.</p>
 <nav id="pair"><button id="create">Tạo phòng</button><input id="code" type="text" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" aria-label="Mã phòng"><button id="join">Vào phòng</button></nav>
 <nav><strong id="roomNo"></strong><button id="leave" hidden>Rời phòng</button></nav>
 </div>
@@ -436,6 +438,7 @@ async function inspectFrame(m,warm=false){
     if(warm)throw Error('camera')
     return
   }
+  const life=m.life
   m.busy=true
   m.contact=m.processed=false
   try{
@@ -446,9 +449,9 @@ async function inspectFrame(m,warm=false){
     await m.net.send({image:c})
     if(match!==m)return
     if(!m.processed)throw Error('mask')
-    if(warm||m.phase!=='live'||!m.contact)return
+    if(warm||m.phase!=='live'||life!==m.life||m.hp.includes(0)||!m.contact)return
     if(m.host)award(m,0)
-    else m.link.send({k:'hit',n:m.points[1]})
+    else m.link.send({k:'hit',life,n:m.hp[0]})
   }finally{
     m.busy=false
     if(match!==m)m.net?.close().catch(()=>{})
@@ -497,7 +500,7 @@ function pair(host){
   const code=host?String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000):$('code').value.trim()
   if(!/^\d{6}$/.test(code)){$('status').textContent='Nhập đủ 6 số từ máy tạo phòng.';return}
   if(!window.Peer||!window.RTCPeerConnection){$('status').textContent='Không tải được WebRTC. Hãy mở bằng Safari hoặc Chrome.';return}
-  const id='gzcam-v2-'+code
+  const id='gzcam-v3-'+code
   const peer=new Peer(host?id:'gzguest-'+crypto.getRandomValues(new Uint32Array(3)).join('-'),{secure:true})
   const m=match={peer,host,code,me:host?0:1,points:[0,0],phase:'wait',last:Date.now(),lastHit:[-1000,-1000]}
   lobby()
@@ -522,8 +525,8 @@ function pair(host){
       m.last=Date.now()
       if(d.k==='ready'){m.other=true;begin(m)}
       if(d.k==='go'&&!host&&m.local&&m.phase==='wait')countdown(m)
-      if(d.k==='hit'&&host&&d.n===m.points[1])award(m,1)
-      if(d.k==='score'&&!host&&['count','live'].includes(m.phase)&&Array.isArray(d.p)&&d.p.length===2&&d.p.every((n,i)=>Number.isInteger(n)&&n>=m.points[i]&&n<=5)&&d.p[0]+d.p[1]===m.points[0]+m.points[1]+1)applyScore(m,d.p)
+      if(d.k==='hit'&&host&&m.phase==='live'&&d.life===m.life&&d.n===m.hp[0])award(m,1)
+      if(d.k==='state')receiveState(m,d)
     })
     c.on('close',()=>fail('Đối thủ đã rời phòng.'))
     c.on('error',()=>fail('Mất kết nối với đối thủ.'))
@@ -547,43 +550,107 @@ function begin(m){
     countdown(m)
   }
 }
+const MATCH_MS=600000, REVIVE_MS=10000
 function countdown(m){
   m.phase='count'
   m.go=performance.now()+3000
+  m.finish=m.go+MATCH_MS
+  m.hp=[100,100];m.points=[0,0];m.life=0
+  m.revive=0;m.sync=0
+}
+function publish(m,t){
+  m.sync=t+1000
+  m.link.send({k:'state',hp:m.hp.slice(),points:m.points.slice(),life:m.life,
+    left:Math.min(MATCH_MS,Math.max(0,m.finish-t)),wait:Math.max(0,m.revive-t)})
+}
+function receiveState(m,d){
+  if(m.host||!['count','live'].includes(m.phase))return
+  const pairOK=(a,max)=>Array.isArray(a)&&a.length===2&&a.every(v=>Number.isInteger(v)&&v>=0&&v<=max)
+  if(!pairOK(d.hp,100)||!pairOK(d.points,60)||!Number.isInteger(d.life)||d.life<m.life||
+     !Number.isFinite(d.left)||d.left<0||d.left>MATCH_MS||
+     !Number.isFinite(d.wait)||d.wait<0||d.wait>REVIVE_MS)return
+  const now=performance.now()
+  m.finish=now+d.left
+  m.revive=d.wait?now+d.wait:0
+  m.life=d.life
+  applyState(m,d.hp,d.points)
+  if(!d.left)finishMatch(m)
 }
 function award(m,i){
   const now=performance.now()
-  if(m.phase!=='live'||now-m.lastHit[i]<150)return
+  if(!m.host||m.phase!=='live'||now>=m.finish||m.revive||now-m.lastHit[i]<150)return
   m.lastHit[i]=now
-  const p=m.points.slice()
-  p[i]++
-  m.link.send({k:'score',p})
-  applyScore(m,p)
+  const hp=m.hp.slice(),points=m.points.slice()
+  hp[1-i]=Math.max(0,hp[1-i]-20)
+  if(!hp[1-i]){
+    points[i]++
+    m.life++
+    m.revive=now+REVIVE_MS
+  }
+  applyState(m,hp,points)
+  publish(m,now)
 }
-function applyScore(m,p){
-  const mine=p[m.me]>m.points[m.me]
-  m.points=p
-  feedback=performance.now()+440
-  $('feedback').textContent=mine?'+1 ĐIỂM':'−20 HP'
-  if(!mine)damage(p[1-m.me]===5)
-  if(p.includes(5)){
-    m.phase='done'
-    $('game').classList.add('finished')
-    clearMarks()
+function clearRed(){
+  $('damage').getAnimations().forEach(a=>a.cancel())
+  $('game').classList.remove('defeated','finished')
+}
+function applyState(m,hp,points){
+  const me=m.me,foe=1-me,old=m.hp
+  m.hp=hp;m.points=points
+  if(old[me]===hp[me]&&old[foe]===hp[foe])return
+  const hurt=hp[me]<old[me],revived=old[me]===0&&hp[me]>0
+  if(hurt)damage(hp[me]===0)
+  if(hp.includes(0)){
     releaseControls()
     $('tools').close()
+    if(hurt)$('game').classList.add('finished')
+    return
   }
+  if(revived){
+    clearRed();releaseControls()
+    ready.clear();ammo=def.mag;loaded=next=flash=0;lastShot=-10000
+  }
+  feedback=performance.now()+(old.includes(0)?900:420)
+  $('feedback').textContent=revived?'HỒI SINH · 100 HP':old[foe]===0?'ĐỐI THỦ ĐÃ HỒI SINH':hurt?'−20 HP':'TRÚNG · −20 HP'
+}
+function finishMatch(m){
+  if(m.phase==='done')return
+  m.phase='done'
+  clearRed();releaseControls();clearMarks();$('tools').close()
+  $('game').classList.add('finished')
+}
+function clock(ms){
+  const s=Math.ceil(Math.max(0,ms)/1000)
+  return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')
 }
 function duelHUD(m,t){
+  $('target').hidden=true
+  if(m.phase==='wait'){
+    $('score').textContent='10:00  ·  0 – 0'
+    feedback=Infinity;$('feedback').textContent='Chờ máy kia vào trận…'
+    return
+  }
   if(m.phase==='count'&&t>=m.go){
     m.phase='live';held=null;feedback=0
   }
-  const a=m.points[m.me],b=m.points[1-m.me]
-  $('score').textContent='Bạn '+(100-20*b)+' HP   ·   '+a+' – '+b+'   ·   Đối thủ '+(100-20*a)+' HP'
-  $('target').hidden=true
-  if(m.phase!=='live'){
+  if(m.host&&m.phase==='live'){
+    if(t>=m.finish){
+      publish(m,t);finishMatch(m)
+    }else if(m.revive&&t>=m.revive){
+      m.revive=0
+      applyState(m,m.hp.map(v=>v||100),m.points)
+      publish(m,t)
+    }else if(t>=m.sync)publish(m,t)
+  }
+  const me=m.me,foe=1-me,a=m.points[me],b=m.points[foe],score=a+' – '+b
+  const line=clock(Math.min(MATCH_MS,m.finish-t))+'   ·   '+score+'\nBạn '+m.hp[me]+' HP   |   Đối thủ '+m.hp[foe]+' HP'
+  if($('score').textContent!==line)$('score').textContent=line
+  if(m.phase!=='live'||m.hp.includes(0)){
     feedback=Infinity
-    $('feedback').textContent=m.phase==='wait'?'Chờ máy kia vào trận…':m.phase==='count'?Math.ceil((m.go-t)/1000):a===5?'THẮNG  '+a+' – '+b:'THUA  '+a+' – '+b
+    const seconds=Math.max(1,Math.ceil((m.revive-t)/1000))
+    $('feedback').textContent=m.phase==='count'?Math.ceil((m.go-t)/1000):
+      m.phase==='done'?(a===b?'HÒA':a>b?'THẮNG':'THUA')+'  '+score:
+      !m.hp[me]?score+' · Hồi sinh sau '+seconds+'s':'+1 ĐIỂM · '+score+' · Đối thủ hồi sinh sau '+seconds+'s'
   }
 }
 $('create').onclick=()=>pair(true)
@@ -808,12 +875,12 @@ function reload(){
   if(running&&!loaded&&ammo<def.mag)loaded=performance.now()+(def.recharge?def.recharge*1000:1200)
 }
 function shoot(t){
-  if(!running||loaded||t<next||(match&&match.phase!=="live"))return
+  if(!running||loaded||t<next||(match&&(match.phase!=="live"||!match.hp[match.me]||performance.now()>=match.finish)))return
   if(!ammo)return reload()
   lastShot=t;next=t+60000/def.rpm;flash=t+(def.recharge?175:44);ammo--;shots++;bang()
   if(match){
     const m=match
-    if(!m.busy&&t-(m.sent??-1000)>=200){
+    if(!m.revive&&!m.busy&&t-(m.sent??-1000)>=200){
       m.sent=t
       inspectFrame(m).catch(()=>{if(match===m)stop('Không đọc được hình ảnh. Vui lòng mở lại camera.')})
     }
@@ -829,7 +896,7 @@ $('start').onclick=()=>start(true)
 $('demo').onclick=()=>start(false)
 let pauseAt=0
 $('ammo').onclick=()=>{
-  if(match?.phase==='done')return
+  if(match&&(match.phase==='done'||match.hp?.[match.me]===0))return
   releaseControls();pauseAt=performance.now()
   $('tools').showModal()
 }
@@ -854,7 +921,7 @@ $('fire').onpointerdown=e=>{
   held=e.pointerId;shoot(performance.now())
 }
 $('game').onpointerdown=e=>{
-  if(match&&match.phase!=="live")return
+  if(match&&(match.phase!=="live"||!match.hp[match.me]||performance.now()>=match.finish))return
   if(!drag&&e.button===0&&!e.target.closest('button,select')){
     tap=e
     clearTimeout(holdTimer)
