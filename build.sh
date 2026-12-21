@@ -26,6 +26,9 @@ npm pack --silent --ignore-scripts peerjs@1.5.5 >peer-archive
 tar -xzf "$(cat peer-archive)" package/dist/peerjs.min.js package/LICENSE
 cp package/dist/peerjs.min.js "$root/dist/camera/peerjs.min.js"
 cp package/LICENSE "$root/dist/camera/PeerJS-LICENSE.txt"
+npm pack --silent --ignore-scripts @mediapipe/selfie_segmentation@0.1.1675465747 >vision-archive
+mkdir -p "$root/dist/camera/vision"
+tar -xzf "$(cat vision-archive)" --strip-components=1 -C "$root/dist/camera/vision"
 if [ "${VERCEL_GIT_COMMIT_REF:-}" = "feat/gunzone-camera" ]; then
   cp -R "$root/dist/camera/." "$root/dist/"
   exit 0
