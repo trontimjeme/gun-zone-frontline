@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
+if [ "${VERCEL_GIT_COMMIT_REF:-}" = "feat/gunzone-camera" ]; then
+  mkdir -p dist
+  cp camera/index.html dist/index.html
+  exit 0
+fi
 root=$(pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -31,3 +36,6 @@ python3 "$root/restore_native_mobile.py"
 cp LICENSE NOTICE.md assets/sfx/credits.json dist/
 mkdir -p "$root/dist"
 cp -R dist/. "$root/dist/"
+
+mkdir -p "$root/dist/camera"
+cp "$root/camera/index.html" "$root/dist/camera/index.html"
