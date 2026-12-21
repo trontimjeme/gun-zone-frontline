@@ -19,12 +19,28 @@ p{font-weight:400;line-height:1.55;color:#d0dce5;margin:10px 0}
 select{width:100%;margin:6px 0 10px}
 nav,header,footer{display:flex;align-items:center;gap:9px}
 nav button{flex:1;padding:14px 4px}
-#start,#fire{background:#ffb037;color:#14110b;border-color:#ffd079;font-weight:900}
+button,select,#fire{background:rgba(255,255,255,.15);border:1px solid #fffc;color:white;text-shadow:0 1px 4px #000,0 0 8px #0009;box-shadow:0 2px 7px #0003,inset 0 0 8px #fff2;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+option{background:#222;color:white}
+button:active,#fire:active{background:#ffffff55}
+.actions{display:flex;align-items:center;gap:4px}
+#swap{padding:0;width:60px;height:60px;border-radius:50%;font-size:11px}
+#swap svg{display:block;margin:0 auto 2px}
+#scope{width:78vmin;aspect-ratio:1;border-radius:50%;border:4px solid #18191c;box-shadow:0 0 0 150vmax #06090ed9,inset 0 0 30px #000a;z-index:1;background:linear-gradient(#111,#111) center/100% 1px no-repeat,linear-gradient(#111,#111) center/1px 100% no-repeat}
+#aim{transition:transform .15s}
+.aiming #aim{transform:translate(-50%,-50%) scale(.72)}
+#zoom{left:calc(50% + 48px);top:50%;z-index:2;text-shadow:0 1px 4px #000;font:700 13px monospace}
+@media(max-width:480px){
+#game header,#game footer{padding-inline:0;gap:4px}
+#game header button,#game #reload{padding:10px 7px;font-size:12px}
+#game #pick{max-width:36vw;font-size:13px}
+#game #ammo{font-size:17px}
+#game #swap{width:51px;height:51px}
+}
 header,footer{position:absolute;left:max(15px,env(safe-area-inset-left,0px));right:max(15px,env(safe-area-inset-right,0px));justify-content:space-between;text-shadow:0 1px 4px black}
 header{top:max(12px,env(safe-area-inset-top,0px))}
 footer{bottom:max(18px,env(safe-area-inset-bottom,0px));pointer-events:none}
 footer button{pointer-events:auto}
-#fire{border-radius:50%;width:clamp(75px,21vmin,112px);aspect-ratio:1;box-shadow:0 0 0 6px #14171a66,0 0 0 8px #fff8;font-size:19px;margin:10px}
+#fire{border-radius:50%;width:clamp(75px,21vmin,112px);aspect-ratio:1;box-shadow:0 0 0 4px #ffffff24,0 0 0 5px #fffc,inset 0 0 15px #ffffff25;font-weight:850;font-size:19px;margin:10px}
 #gun{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#burst{z-index:1}#pick{width:auto;max-width:45vw;margin:0;padding:10px 6px}#score{position:absolute;top:55px;left:50%;transform:translateX(-50%);white-space:nowrap}
 .center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
 #aim{filter:drop-shadow(0 1px 2px black)}
@@ -40,14 +56,14 @@ header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:
 <div id="target" class="center"></div>
 <div id="burst" hidden class="center"></div>
 <canvas id="gun"></canvas>
-<svg id="aim" class="center" width="48" height="48" viewBox="-24 -24 48 48"><path stroke="white" stroke-width="2" d="M-20 0H-7M7 0H20M0 -20V-7M0 7V20"/><circle r="2" fill="#ffb037"/></svg>
+<div id="scope" class="center" hidden></div><div id="zoom" class="center" hidden></div><svg id="aim" class="center" width="48" height="48" viewBox="-24 -24 48 48"><path stroke="white" stroke-width="2" d="M-20 0H-7M7 0H20M0 -20V-7M0 7V20"/><circle r="2" fill="#ffb037"/></svg>
 <div class="center" id="feedback"></div>
 <header><button id="exit">× Thoát</button><select id="pick" aria-label="Đổi súng"></select><b id="score"></b><button id="sound">Âm bật</button></header>
-<footer><div><div id="ammo"></div><button id="reload">↻ Thay đạn</button></div><button id="fire">BẮN</button></footer>
+<footer><div><div id="ammo"></div><button id="reload">↻ Thay đạn</button></div><div class="actions"><button id="swap" aria-label="Đổi súng"><svg width="26" height="21" viewBox="0 0 26 21" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h20l-5-5M23 15H3l5 5"/></svg>Đổi súng</button><button id="fire">BẮN</button></div></footer>
 </div>
 <div id="menu"><section><small>AZONE &nbsp; / &nbsp; CAMERA &nbsp; 3D</small>
 <h1>GUN <em>ZONE</em></h1>
-<p id="info">Xoay ngang điện thoại. Chọn súng ở cạnh trên khi chơi. Giữ BẮN với súng tự động. Camera chỉ hiển thị trên máy, không ghi hình.</p>
+<p id="info">Xoay ngang điện thoại. Chạm vùng chơi để ngắm, chạm lần nữa để hạ súng. Nút ⇄ đổi súng nhanh. Camera chỉ hiển thị trên máy, không ghi hình.</p>
 <select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option></select>
 <nav><button id="start">Mở camera</button><button id="demo">Thử không camera</button></nav>
 <button id="testAudio" style="margin-top:9px;padding:7px 13px">♫ Thử âm thanh</button><p id="status" role="status"></p></section></div>
@@ -58,7 +74,21 @@ let stream,ctx,practice,running=false,muted=false,shots,hits,ammo,end,loaded,nex
 let x,y,drag,gyro,lastAngle
 let renderer,scene,eye,model,def,lastShot=-10000
 const cache=new Map(),ready=new Map()
+let aiming=false,blend=0,frameTime=0,tap=null
+function aim(on){
+  aiming=on
+  $('game').classList.toggle('aiming',on)
+  $('zoom').hidden=!on
+  $('scope').hidden=!on||!def.scope
+  if(on)$('zoom').textContent=def.scope?'3×':'1.6×'
+}
+function resetAim(){
+  aim(false);blend=0;tap=null
+  video.style.transform=$('range').style.transform=''
+  if(model)model.group.visible=true
+}
 function equip(){
+  resetAim()
   if(def&&running)ready.set(def.id,{ammo,loaded,next})
   def=armory.WEAPONS[$('pick').value]
   if(model)scene.remove(model.group)
@@ -102,8 +132,23 @@ function draw(t){
   const g=model.group
   g.position.set(x*narrow,y-(model.kind==="pistol"?.045:0)-.11*lower+.002*Math.sin(t*.003),z-(model.kind==="pistol"?-.065:.085)+kick*def.recoil.kick*.6)
   g.rotation.set(rx+kick*def.recoil.rot-.28*lower,ry*narrow,rz+.55*lower)
+  const dt=Math.min(.065,Math.max(0,(t-frameTime)/1000))
+  frameTime=t
+  blend+=(Number(aiming)-blend)*(1-Math.exp(-22*dt))
+  if(Math.abs(blend-Number(aiming))<.001)blend=Number(aiming)
+  const scale=1+blend*(def.scope?2:.6)
+  video.style.transform=$('range').style.transform='scale('+scale+')'
+  $('target').style.transform='translate(-50%,-50%) scale('+scale+')'
+  const a=blend*(1-lower)
+  g.position.x*=1-a
+  g.position.y+=a*(-model.sightY-g.position.y)
+  g.position.z+=a*(-Math.max(.19,model.adsZ)-g.position.z)
+  g.rotation.x+=a*(kick*def.recoil.rot*.45-g.rotation.x)
+  g.rotation.y*=1-a
+  g.rotation.z*=1-a
+  g.visible=!(def.scope&&aiming)
   renderer.render(scene,eye)
-  if(t<=flash){
+  if(t<=flash&&g.visible){
     const p=model.muzzle.getWorldPosition(new THREE.Vector3()).project(eye)
     $('burst').style.left=(1+p.x)*50+'%'
     $('burst').style.top=(1-p.y)*50+'%'
@@ -111,6 +156,7 @@ function draw(t){
   }
 }
 function stop(message=''){
+  resetAim()
   session++
   running=false
   if(master)master.gain.value=0
@@ -191,7 +237,7 @@ async function start(camera){
     $('score').textContent=practice?hits+' BIA · '+Math.ceil((end-t)/1000)+'s':shots+' PHÁT'
     $('target').style.left=(50+x*100)+'%'
     $('target').style.top=(50+y*100)+'%'
-    $('burst').hidden=t>flash
+    $('burst').hidden=t>flash||(aiming&&def.scope)
     draw(t)
     if(t>feedback)$('feedback').textContent=''
     requestAnimationFrame(tick)
@@ -200,7 +246,7 @@ async function start(camera){
 }
 let master,clips=new Map()
 function audioLabel(){
-  $('sound').textContent=muted?'Bật âm':ctx?.state==='running'?'🔊 Tắt âm':'Mở âm'
+  $('sound').textContent=muted?'Bật âm':ctx?.state==='running'?'Tắt âm':'Mở âm'
 }
 function unlock(){
   if(muted)return
@@ -306,25 +352,35 @@ $('start').onclick=()=>start(true)
 $('demo').onclick=()=>start(false)
 $('exit').onclick=()=>stop()
 
+$('swap').onclick=()=>{
+  const pick=$('pick')
+  pick.selectedIndex=(pick.selectedIndex+1)%pick.options.length
+  equip()
+}
 $('reload').onclick=reload
 $('fire').onpointerdown=e=>{
   e.currentTarget.setPointerCapture(e.pointerId)
   held=e.pointerId;shoot(performance.now())
 }
 $('game').onpointerdown=e=>{
-  if(practice&&!e.target.closest('button,select')){
+  if(!drag&&e.button===0&&!e.target.closest('button,select')){
+    tap=e
     $('game').setPointerCapture(e.pointerId);drag=e;lastAngle=null
   }
 }
 window.onpointermove=e=>{
   if(drag?.pointerId===e.pointerId){
-    shift((e.clientX-drag.clientX)/innerWidth,(e.clientY-drag.clientY)/innerHeight)
+    if(tap&&Math.hypot(tap.clientX-e.clientX,tap.clientY-e.clientY)>9)tap=null
+    if(practice)shift((e.clientX-drag.clientX)/innerWidth,(e.clientY-drag.clientY)/innerHeight)
     drag=e
   }
 }
 window.onpointerup=window.onpointercancel=e=>{
   if(held===e.pointerId)held=null
-  if(drag?.pointerId===e.pointerId)drag=null
+  if(drag?.pointerId===e.pointerId){
+    if(tap&&e.type==='pointerup'&&e.timeStamp-tap.timeStamp<450&&Math.hypot(tap.clientX-e.clientX,tap.clientY-e.clientY)<10)aim(!aiming)
+    tap=drag=null
+  }
 }
 window.onblur=()=>{held=drag=null}
 window.onpagehide=()=>stop()
