@@ -10,7 +10,10 @@ def read(name):
     return (src/(name+'.js')).read_text()
 w=read('06-weapons')
 parts=['''(function(){
-const V3=THREE.Vector3, clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp,
+const TAU=2*Math.PI,hyp3=Math.hypot;
+const SHELL_RED=new THREE.MeshStandardMaterial({color:0x9c2a1c,roughness:0.5});
+function underGrip({info},shape,frame){info.gripDef.L.push(shape);if(frame){info.gripL.set(...shape.c);info.lFrame=frame}}
+const hyp=Math.hypot,_t=s=>s,V3=THREE.Vector3, clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp,
 hasKey=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 function camoMaterials(){return gunMaterials()}
 function attachAll(){}
