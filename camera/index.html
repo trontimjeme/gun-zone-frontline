@@ -50,7 +50,7 @@ header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:
 <p id="info">Xoay ngang điện thoại. Chọn súng ở cạnh trên khi chơi. Giữ BẮN với súng tự động. Camera chỉ hiển thị trên máy, không ghi hình.</p>
 <select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option></select>
 <nav><button id="start">Mở camera</button><button id="demo">Thử không camera</button></nav>
-<p id="status" role="status"></p></section></div>
+<button id="testAudio" style="margin-top:9px;padding:7px 13px">♫ Thử âm thanh</button><p id="status" role="status"></p></section></div>
 <script src="three-r147.js"></script><script src="guns.js"></script><script>
 'use strict'
 const $=id=>document.getElementById(id),video=document.querySelector('video')
@@ -113,6 +113,7 @@ function draw(t){
 function stop(message=''){
   session++
   running=false
+  if(master)master.gain.value=0
   held=drag=null
   stream?.getTracks().forEach(t=>t.stop())
   stream=null
@@ -151,10 +152,7 @@ async function start(camera){
   practice=$('mode').value==='practice'
   $('start').disabled=true
   $('status').textContent='Đang mở…'
-  try{
-    const Audio=window.AudioContext||window.webkitAudioContext
-    if(Audio){ctx??=new Audio();ctx.resume().catch(()=>{})}
-  }catch{}
+  unlock()
   gyro=practice&&camera
   lastAngle=null
   if(gyro&&window.DeviceOrientationEvent?.requestPermission){
@@ -200,13 +198,98 @@ async function start(camera){
   }
   tick(now)
 }
-function bang(){
-  if(!ctx||muted)return
-  const buf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.15),ctx.sampleRate),data=buf.getChannelData(0)
-  for(let i=0;i<data.length;i++)data[i]=(.32*(Math.random()-.5)+.4*Math.sin(i*615/ctx.sampleRate))*Math.exp(-6*i/data.length)
-  const src=ctx.createBufferSource()
-  src.buffer=buf;src.connect(ctx.destination);src.start()
+let master,clips=new Map()
+function audioLabel(){
+  $('sound').textContent=muted?'Bật âm':ctx?.state==='running'?'🔊 Tắt âm':'Mở âm'
 }
+function unlock(){
+  if(muted)return
+  try{
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+    if(!ctx||ctx.state==='closed'){
+      const AudioEngine=window.AudioContext||window.webkitAudioContext
+      ctx=new AudioEngine()
+      clips.clear()
+      master=ctx.createGain()
+      const limiter=ctx.createDynamicsCompressor()
+      limiter.threshold.value=-7
+      limiter.ratio.value=10
+      limiter.attack.value=.002
+      master.connect(limiter)
+      limiter.connect(ctx.destination)
+      ctx.onstatechange=audioLabel
+    }
+    master.gain.value=1
+    if(ctx.state!=='running')ctx.resume().catch(audioLabel)
+  }catch(err){console.warn('Gun Zone audio',err)}
+  audioLabel()
+}
+function clip(kind){
+  if(clips.has(kind))return clips.get(kind)
+  const laser=kind==='laser',test=kind==='test',heavy=['sniper','shotgun'].includes(kind)
+  const length=test?.48:laser?.42:heavy?.6:.34
+  const buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*length),ctx.sampleRate)
+  const data=buf.getChannelData(0)
+  let low=0
+  for(let i=0;i<data.length;i++){
+    const t=i/ctx.sampleRate,noise=Math.random()*2-1
+    low+=.22*(noise-low)
+    const f=heavy?135:kind==='pistol'?265:195
+    let v=.56*noise*Math.exp(-70*t)+1.6*low*Math.exp(-(heavy?9:16)*t)
+      +.54*Math.sin(2*Math.PI*(f*t+3*(1-Math.exp(-65*t))))*Math.exp(-20*t)
+    if(laser)v=.57*Math.sin(2*Math.PI*(190*t+95*(1-Math.exp(-14*t))))*Math.exp(-7*t)
+    if(test)v=.35*Math.sin(2*Math.PI*(t<.21?660:880)*t)*Math.sin(Math.PI*(t<.21?t/.21:(t-.21)/.27))
+    data[i]=Math.tanh(v)*Math.min(1,(length-t)*120)
+  }
+  clips.set(kind,buf)
+  return buf
+}
+function playEffect(kind){
+  if(muted||!ctx||ctx.state!=='running')return
+  const src=ctx.createBufferSource()
+  src.buffer=clip(kind)
+  src.connect(master)
+  src.start()
+}
+function bang(){
+  if(muted)return
+  const kind=def.recharge?'laser':def.fam
+  if(ctx?.state==='running')return playEffect(kind)
+  const id=session
+  unlock()
+  if(!ctx||ctx.pendingShot)return
+  const engine=ctx
+  engine.pendingShot=true
+  engine.resume().then(()=>{
+    if(session===id&&running&&performance.now()-lastShot<300)playEffect(kind)
+  }).catch(audioLabel).finally(()=>{engine.pendingShot=false})
+}
+function testSound(){
+  muted=false
+  unlock()
+  const id=session
+  function failed(){
+    if(id===session&&!running)$('status').textContent='Chưa mở được âm thanh. Hãy thử lại trong Safari.'
+  }
+  if(!ctx)return failed()
+  if(!running)$('status').textContent='Đang mở âm thanh…'
+  ctx.resume().then(()=>{
+    if(id!==session||muted)return
+    if(ctx.state!=='running')return failed()
+    playEffect('test')
+    if(!running)$('status').textContent='Nếu chưa nghe hai tiếng, hãy tăng âm lượng và kiểm tra chế độ im lặng.'
+    audioLabel()
+  }).catch(failed)
+  setTimeout(()=>{if(ctx?.state!=='running')failed()},900)
+}
+$('testAudio').onclick=testSound
+$('sound').onclick=()=>{
+  if(muted||ctx?.state!=='running')return testSound()
+  muted=true
+  master.gain.value=0
+  audioLabel()
+}
+$('fire').addEventListener('click',()=>{if(!muted&&ctx?.state!=='running')testSound()})
 function reload(){
   if(running&&!loaded&&ammo<def.mag)loaded=performance.now()+(def.recharge?def.recharge*1000:1200)
 }
@@ -222,7 +305,7 @@ function shoot(t){
 $('start').onclick=()=>start(true)
 $('demo').onclick=()=>start(false)
 $('exit').onclick=()=>stop()
-$('sound').onclick=()=>{$('sound').textContent=(muted=!muted)?'Âm tắt':'Âm bật'}
+
 $('reload').onclick=reload
 $('fire').onpointerdown=e=>{
   e.currentTarget.setPointerCapture(e.pointerId)
