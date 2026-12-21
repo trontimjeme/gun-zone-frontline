@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Gun Zone • Camera</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0b1118;color:white;font:600 14px system-ui;overflow:hidden}
+[hidden]{display:none!important}
+video,#game,#menu,#range{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#range{background:linear-gradient(#10182144,#03090e99),repeating-linear-gradient(90deg,transparent 0 69px,#7692ab30 70px),repeating-linear-gradient(0deg,transparent 0 69px,#7692ab30 70px),radial-gradient(at 50% 40%,#506576,#0d161d 80%)}
+#game{background:linear-gradient(#0007,transparent 22% 74%,#0008);overflow:hidden}
+button,select{font:inherit;background:#111923cf;color:white;border:1px solid #ffffff54;border-radius:9px;padding:12px 17px;cursor:pointer}
+button:active{filter:brightness(1.45)}
+#menu{display:grid;place-items:center;background:linear-gradient(95deg,#060b11f7,#0b1017b0 47%,transparent);overflow:auto;touch-action:pan-y}
+section{width:min(90vw,410px);padding:14px 0}
+h1{font:1000 italic  clamp(42px,12vmin,78px)/1 Arial;margin:8px 0;letter-spacing:-.07em}
+em,small,#score{color:#ffb037}
+small{letter-spacing:3px;font-size:11px}
+p{font-weight:400;line-height:1.55;color:#d0dce5;margin:10px 0}
+select{width:100%;margin:6px 0 10px}
+nav,header,footer{display:flex;align-items:center;gap:9px}
+nav button{flex:1;padding:14px 4px}
+#start,#fire{background:#ffb037;color:#14110b;border-color:#ffd079;font-weight:900}
+header,footer{position:absolute;left:max(15px,env(safe-area-inset-left,0px));right:max(15px,env(safe-area-inset-right,0px));justify-content:space-between;text-shadow:0 1px 4px black}
+header{top:max(12px,env(safe-area-inset-top,0px))}
+footer{bottom:max(18px,env(safe-area-inset-bottom,0px));pointer-events:none}
+footer button{pointer-events:auto}
+#fire{border-radius:50%;width:clamp(75px,21vmin,112px);aspect-ratio:1;box-shadow:0 0 0 6px #14171a66,0 0 0 8px #fff8;font-size:19px;margin:10px}
+#gun{position:absolute;width:118vh;left:calc(50% - 5vmin);top:calc(50% - 8vmin);transform-origin:5vmin 8vmin;pointer-events:none}
+.center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+#aim{filter:drop-shadow(0 1px 2px black)}
+#target{width:15vmin;height:15vmin;border:2px solid white;border-radius:50%;background:radial-gradient(#ff5722 17%,#151b22ce 18% 38%,#ff5722 39% 50%,#19191988 51%);box-shadow:0 0 20px #ff572266}
+#burst{width:28vmin;aspect-ratio:1;background:radial-gradient(white 5%,#ffce51 22%,#ff530000 70%);clip-path:polygon(50% 0,59% 35%,98% 15%,70% 50%,100% 70%,59% 64%,50% 100%,41% 63%,0 80%,33% 50%,0 12%,41% 33%)}
+#feedback{top:33%;font:bold 20px monospace;text-shadow:0 2px 5px black}
+#ammo{font:bold 23px monospace}
+#status{font-size:12px;color:#ffcb78}
+header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:12px}#target{z-index:1}header,footer,#aim,#feedback{z-index:2}
+</style>
+<div id="range"></div><video muted playsinline autoplay></video>
+<div id="game" hidden>
+<div id="target" class="center"></div>
+<div id="burst" hidden class="center"></div>
+<svg id="gun" viewBox="0 0 600 320">
+<defs>
+<linearGradient id="steel" x2=".15" y2="1"><stop stop-color="#a2adb4"/><stop offset=".15" stop-color="#525c66"/><stop offset=".4" stop-color="#2b323c"/><stop offset=".95" stop-color="#090b10"/></linearGradient>
+<pattern id="rib" width="13" height="18" patternUnits="userSpaceOnUse"><rect width="11" height="18" rx="2" fill="url(#steel)"/></pattern>
+</defs>
+<g stroke="#0c1015" stroke-width="3" stroke-linejoin="round">
+<path fill="#302d2a" d="M-25 288L12 152Q26 133 42 125L110 145L152 213L103 320H-25"/>
+<path fill="url(#steel)" d="M0 320L24 221L97 190L140 235L104 320"/>
+<path fill="#12171c" d="M36 155L38 85L63 85L167 163L402 320H176Z"/>
+<path fill="url(#steel)" d="M40 110L54 78L97 109L292 196L443 320H252L149 197Z"/>
+<path fill="#11151c" d="M53 98L83 97L390 245L312 258Z"/>
+<path fill="url(#rib)" transform="rotate(27 60 91)" d="M60 88L324 76V110L60 101Z"/>
+<path fill="url(#steel)" d="M129 160L159 129L251 170L237 216L164 183Z"/>
+<path fill="#11161a" d="M142 157L158 144L228 177L217 191Z"/>
+<path stroke="#f99a29" stroke-width="4" d="M163 154L207 175"/>
+<path fill="url(#steel)" d="M186 164V114L202 95H263L284 117V184L269 201H205Z"/>
+<path fill="#0c171e" d="M207 123L218 111H255L267 125V165L252 179H219L207 167Z"/>
+<path fill="#345565" d="M214 126L222 118H251L259 127V154L218 139Z"/>
+<path fill="url(#steel)" d="M238 223L289 194L447 241L570 320H342Z"/>
+<path fill="#11171a" d="M290 235L316 220L433 253L488 295Z"/>
+<path stroke="#78868c" d="M39 249L100 222M37 263L95 238M33 276L90 254"/>
+</g></svg>
+<svg id="aim" class="center" width="48" height="48" viewBox="-24 -24 48 48"><path stroke="white" stroke-width="2" d="M-20 0H-7M7 0H20M0 -20V-7M0 7V20"/><circle r="2" fill="#ffb037"/></svg>
+<div class="center" id="feedback"></div>
+<header><button id="exit">× Thoát</button><b id="score"></b><button id="sound">Âm bật</button></header>
+<footer><div><div id="ammo"></div><button id="reload">↻ Thay đạn</button></div><button id="fire">BẮN</button></footer>
+</div>
+<div id="menu"><section><small>AZONE &nbsp; / &nbsp; CAMERA &nbsp; 01</small>
+<h1>GUN <em>ZONE</em></h1>
+<p id="info">Xoay ngang điện thoại. Giữ BẮN để bắn liên tục. Camera chỉ hiển thị trên máy, không ghi hình.</p>
+<select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option></select>
+<nav><button id="start">Mở camera</button><button id="demo">Thử không camera</button></nav>
+<p id="status" role="status"></p></section></div>
+<script>
+'use strict'
+const $=id=>document.getElementById(id),video=document.querySelector('video')
+let stream,ctx,practice,running=false,muted=false,shots,hits,ammo,end,loaded,next,flash,feedback,held,session=0
+let x,y,drag,gyro,lastAngle
+function stop(message=''){
+  session++
+  running=false
+  held=drag=null
+  stream?.getTracks().forEach(t=>t.stop())
+  stream=null
+  video.srcObject=null
+  $('game').hidden=true
+  $('menu').hidden=false
+  $('start').disabled=false
+  $('status').textContent=message
+}
+function spawn(){
+  x=(Math.random()>.5?1:-1)*(.16+Math.random()*.17)
+  y=(Math.random()-.5)*.44
+}
+function shift(dx,dy){
+  x=Math.max(-.42,Math.min(.42,x+dx))
+  y=Math.max(-.32,Math.min(.32,y+dy))
+}
+addEventListener('deviceorientation',e=>{
+  if(!running||!gyro||drag||e.alpha==null||e.beta==null||e.gamma==null)return
+  const a=(screen.orientation?.angle??window.orientation??0)*Math.PI/180
+  const b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,h=e.alpha*Math.PI/180
+  const east=-Math.cos(h)*Math.sin(g)-Math.sin(h)*Math.sin(b)*Math.cos(g)
+  const north=-Math.sin(h)*Math.sin(g)+Math.cos(h)*Math.sin(b)*Math.cos(g)
+  const yaw=Math.atan2(east,north),pitch=Math.asin(-Math.cos(b)*Math.cos(g))
+  if(lastAngle&&lastAngle.a===a){
+    let delta=yaw-lastAngle.yaw
+    shift(-Math.atan2(Math.sin(delta),Math.cos(delta))*.85,(pitch-lastAngle.pitch)*1.2)
+  }
+  lastAngle={yaw,pitch,a}
+})
+async function start(camera){
+  stop()
+  const id=session
+  practice=$('mode').value==='practice'
+  $('start').disabled=true
+  $('status').textContent='Đang mở…'
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext
+    if(Audio){ctx??=new Audio();ctx.resume().catch(()=>{})}
+  }catch{}
+  gyro=practice&&camera
+  lastAngle=null
+  if(gyro&&window.DeviceOrientationEvent?.requestPermission){
+    try{gyro=await DeviceOrientationEvent.requestPermission()==='granted'}catch{gyro=false}
+  }
+  if(id!==session)return
+  if(camera){
+    if(!navigator.mediaDevices?.getUserMedia)return stop('Cần mở bằng HTTPS trong Safari hoặc Chrome.')
+    try{
+      const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}})
+      if(id!==session){media.getTracks().forEach(t=>t.stop());return}
+      stream=media
+      stream.getVideoTracks()[0].onended=()=>{if(session===id)stop('Camera đã ngắt.')}
+      video.srcObject=stream
+      await video.play()
+    }catch{if(id===session)stop('Không mở được camera. Kiểm tra quyền camera hoặc thử không camera.');return}
+  }
+  if(id!==session)return
+  running=true
+  $('menu').hidden=true
+  $('game').hidden=false
+  $('target').hidden=!practice
+  ammo=30
+  shots=hits=loaded=next=flash=0
+  const now=performance.now()
+  end=now+60000
+  feedback=now+2000
+  $('feedback').textContent=practice?'Kéo để ngắm bia':''
+  spawn()
+  function tick(t){
+    if(id!==session)return
+    if(practice&&t>=end)return stop('Hết giờ · '+hits+' bia / '+shots+' phát · '+Math.round(100*hits/Math.max(shots,1))+'% chính xác')
+    if(loaded&&t>=loaded){loaded=0;ammo=30}
+    if(held!=null)shoot(t)
+    $('ammo').textContent=loaded?'Đang nạp…':ammo+' / 30'
+    $('score').textContent=practice?hits+' BIA · '+Math.ceil((end-t)/1000)+'s':shots+' PHÁT'
+    $('target').style.left=(50+x*100)+'%'
+    $('target').style.top=(50+y*100)+'%'
+    $('burst').hidden=t>flash
+    $('gun').style.transform=loaded?'translateY(19vh) rotate(18deg)':'rotate('+(-Math.max(0,flash+50-t)*.042)+'deg)'
+    if(t>feedback)$('feedback').textContent=''
+    requestAnimationFrame(tick)
+  }
+  tick(now)
+}
+function bang(){
+  if(!ctx||muted)return
+  const buf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.15),ctx.sampleRate),data=buf.getChannelData(0)
+  for(let i=0;i<data.length;i++)data[i]=(.32*(Math.random()-.5)+.4*Math.sin(i*615/ctx.sampleRate))*Math.exp(-6*i/data.length)
+  const src=ctx.createBufferSource()
+  src.buffer=buf;src.connect(ctx.destination);src.start()
+}
+function reload(){
+  if(running&&!loaded&&ammo<30)loaded=performance.now()+1200
+}
+function shoot(t){
+  if(!running||loaded||t<next)return
+  if(!ammo)return reload()
+  next=t+115;flash=t+44;ammo--;shots++;bang()
+  if(practice&&Math.hypot(x*innerWidth,y*innerHeight)<=.075*Math.min(innerWidth,innerHeight)){
+    hits++;spawn();feedback=t+300;$('feedback').textContent='+1'
+  }
+  if(!ammo)reload()
+}
+$('start').onclick=()=>start(true)
+$('demo').onclick=()=>start(false)
+$('exit').onclick=()=>stop()
+$('sound').onclick=()=>{$('sound').textContent=(muted=!muted)?'Âm tắt':'Âm bật'}
+$('reload').onclick=reload
+$('fire').onpointerdown=e=>{
+  e.currentTarget.setPointerCapture(e.pointerId)
+  held=e.pointerId;shoot(performance.now())
+}
+$('game').onpointerdown=e=>{
+  if(practice&&!e.target.closest('button')){
+    $('game').setPointerCapture(e.pointerId);drag=e;lastAngle=null
+  }
+}
+window.onpointermove=e=>{
+  if(drag?.pointerId===e.pointerId){
+    shift((e.clientX-drag.clientX)/innerWidth,(e.clientY-drag.clientY)/innerHeight)
+    drag=e
+  }
+}
+window.onpointerup=window.onpointercancel=e=>{
+  if(held===e.pointerId)held=null
+  if(drag?.pointerId===e.pointerId)drag=null
+}
+window.onblur=()=>{held=drag=null}
+window.onpagehide=()=>stop()
+document.onvisibilitychange=()=>{if(document.hidden)stop()}
+</script></html>
