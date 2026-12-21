@@ -25,7 +25,7 @@ header{top:max(12px,env(safe-area-inset-top,0px))}
 footer{bottom:max(18px,env(safe-area-inset-bottom,0px));pointer-events:none}
 footer button{pointer-events:auto}
 #fire{border-radius:50%;width:clamp(75px,21vmin,112px);aspect-ratio:1;box-shadow:0 0 0 6px #14171a66,0 0 0 8px #fff8;font-size:19px;margin:10px}
-#gun{position:absolute;width:118vh;left:calc(50% - 5vmin);top:calc(50% - 8vmin);transform-origin:5vmin 8vmin;pointer-events:none}
+#gun{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#burst{z-index:1}#pick{width:auto;max-width:45vw;margin:0;padding:10px 6px}#score{position:absolute;top:55px;left:50%;transform:translateX(-50%);white-space:nowrap}
 .center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
 #aim{filter:drop-shadow(0 1px 2px black)}
 #target{width:15vmin;height:15vmin;border:2px solid white;border-radius:50%;background:radial-gradient(#ff5722 17%,#151b22ce 18% 38%,#ff5722 39% 50%,#19191988 51%);box-shadow:0 0 20px #ff572266}
@@ -39,44 +39,77 @@ header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:
 <div id="game" hidden>
 <div id="target" class="center"></div>
 <div id="burst" hidden class="center"></div>
-<svg id="gun" viewBox="0 0 600 320">
-<defs>
-<linearGradient id="steel" x2=".15" y2="1"><stop stop-color="#a2adb4"/><stop offset=".15" stop-color="#525c66"/><stop offset=".4" stop-color="#2b323c"/><stop offset=".95" stop-color="#090b10"/></linearGradient>
-<pattern id="rib" width="13" height="18" patternUnits="userSpaceOnUse"><rect width="11" height="18" rx="2" fill="url(#steel)"/></pattern>
-</defs>
-<g stroke="#0c1015" stroke-width="3" stroke-linejoin="round">
-<path fill="#302d2a" d="M-25 288L12 152Q26 133 42 125L110 145L152 213L103 320H-25"/>
-<path fill="url(#steel)" d="M0 320L24 221L97 190L140 235L104 320"/>
-<path fill="#12171c" d="M36 155L38 85L63 85L167 163L402 320H176Z"/>
-<path fill="url(#steel)" d="M40 110L54 78L97 109L292 196L443 320H252L149 197Z"/>
-<path fill="#11151c" d="M53 98L83 97L390 245L312 258Z"/>
-<path fill="url(#rib)" transform="rotate(27 60 91)" d="M60 88L324 76V110L60 101Z"/>
-<path fill="url(#steel)" d="M129 160L159 129L251 170L237 216L164 183Z"/>
-<path fill="#11161a" d="M142 157L158 144L228 177L217 191Z"/>
-<path stroke="#f99a29" stroke-width="4" d="M163 154L207 175"/>
-<path fill="url(#steel)" d="M186 164V114L202 95H263L284 117V184L269 201H205Z"/>
-<path fill="#0c171e" d="M207 123L218 111H255L267 125V165L252 179H219L207 167Z"/>
-<path fill="#345565" d="M214 126L222 118H251L259 127V154L218 139Z"/>
-<path fill="url(#steel)" d="M238 223L289 194L447 241L570 320H342Z"/>
-<path fill="#11171a" d="M290 235L316 220L433 253L488 295Z"/>
-<path stroke="#78868c" d="M39 249L100 222M37 263L95 238M33 276L90 254"/>
-</g></svg>
+<canvas id="gun"></canvas>
 <svg id="aim" class="center" width="48" height="48" viewBox="-24 -24 48 48"><path stroke="white" stroke-width="2" d="M-20 0H-7M7 0H20M0 -20V-7M0 7V20"/><circle r="2" fill="#ffb037"/></svg>
 <div class="center" id="feedback"></div>
-<header><button id="exit">× Thoát</button><b id="score"></b><button id="sound">Âm bật</button></header>
+<header><button id="exit">× Thoát</button><select id="pick" aria-label="Đổi súng"></select><b id="score"></b><button id="sound">Âm bật</button></header>
 <footer><div><div id="ammo"></div><button id="reload">↻ Thay đạn</button></div><button id="fire">BẮN</button></footer>
 </div>
-<div id="menu"><section><small>AZONE &nbsp; / &nbsp; CAMERA &nbsp; 01</small>
+<div id="menu"><section><small>AZONE &nbsp; / &nbsp; CAMERA &nbsp; 3D</small>
 <h1>GUN <em>ZONE</em></h1>
-<p id="info">Xoay ngang điện thoại. Giữ BẮN để bắn liên tục. Camera chỉ hiển thị trên máy, không ghi hình.</p>
+<p id="info">Xoay ngang điện thoại. Chọn súng ở cạnh trên khi chơi. Giữ BẮN với súng tự động. Camera chỉ hiển thị trên máy, không ghi hình.</p>
 <select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option></select>
 <nav><button id="start">Mở camera</button><button id="demo">Thử không camera</button></nav>
 <p id="status" role="status"></p></section></div>
-<script>
+<script src="three-r147.js"></script><script src="guns.js"></script><script>
 'use strict'
 const $=id=>document.getElementById(id),video=document.querySelector('video')
 let stream,ctx,practice,running=false,muted=false,shots,hits,ammo,end,loaded,next,flash,feedback,held,session=0
 let x,y,drag,gyro,lastAngle
+let renderer,scene,eye,model,def,lastShot=-10000
+const cache=new Map(),ready=new Map()
+function equip(){
+  if(def&&running)ready.set(def.id,{ammo,loaded,next})
+  def=armory.WEAPONS[$('pick').value]
+  if(model)scene.remove(model.group)
+  if(!cache.has(def.model))cache.set(def.model,armory.buildGunModel(def.model))
+  model=cache.get(def.model)
+  scene.add(model.group)
+  const prior=ready.get(def.id)
+  ammo=prior?.ammo??def.mag
+  loaded=prior?.loaded||0
+  next=prior?.next||0
+  held=null;flash=0;lastShot=-10000
+  $('reload').textContent=def.recharge?'⚡ Tự hồi':'↻ Thay đạn'
+}
+function setup(){
+  THREE.ColorManagement.legacyMode=false;renderer=new THREE.WebGLRenderer({canvas:$('gun'),alpha:true,antialias:true})
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.65))
+  renderer.outputEncoding=THREE.sRGBEncoding
+  scene=new THREE.Scene()
+  eye=new THREE.PerspectiveCamera(54,1,.015,5)
+  scene.add(new THREE.HemisphereLight(0xe1efff,0xa4a2a0,1.15))
+  for(const [x,y,z,color,power] of [[-2,3,1,0xfff4dd,1.45],[1,2,-3,0xc2dfff,1.7],[-1,0,-1,0xffffff,.65]]){
+    const lamp=new THREE.DirectionalLight(color,power)
+    lamp.position.set(x,y,z);scene.add(lamp)
+  }
+  function resize(){
+    eye.aspect=innerWidth/innerHeight
+    eye.updateProjectionMatrix()
+    renderer.setSize(innerWidth,innerHeight,false)
+  }
+  resize();addEventListener('resize',resize)
+  for(const d of Object.values(armory.WEAPONS))$('pick').add(new Option(d.name,d.id))
+  $('pick').value='m4'
+  $('pick').onchange=equip
+  equip()
+}
+function draw(t){
+  const [x,y,z,rx,ry,rz]=armory.VM_HIP[model.kind]
+  const kick=Math.max(0,1-(t-lastShot)/155)**2
+  const lower=loaded&&!def.recharge?Math.sin(Math.PI*Math.min(1,(loaded-t)/1200)):0
+  const narrow=Math.min(1,eye.aspect)
+  const g=model.group
+  g.position.set(x*narrow,y-(model.kind==="pistol"?.045:0)-.11*lower+.002*Math.sin(t*.003),z-(model.kind==="pistol"?-.065:.085)+kick*def.recoil.kick*.6)
+  g.rotation.set(rx+kick*def.recoil.rot-.28*lower,ry*narrow,rz+.55*lower)
+  renderer.render(scene,eye)
+  if(t<=flash){
+    const p=model.muzzle.getWorldPosition(new THREE.Vector3()).project(eye)
+    $('burst').style.left=(1+p.x)*50+'%'
+    $('burst').style.top=(1-p.y)*50+'%'
+    $('burst').style.filter=def.redPulse?'hue-rotate(-40deg)':def.recharge?'hue-rotate(165deg)':''
+  }
+}
 function stop(message=''){
   session++
   running=false
@@ -112,6 +145,8 @@ addEventListener('deviceorientation',e=>{
 })
 async function start(camera){
   stop()
+  if(!window.armory)return stop('Thiếu dữ liệu súng 3D. Hãy tải lại trang.')
+  if(!renderer)try{setup()}catch(e){console.error(e);return stop('Không khởi tạo được WebGL. Hãy mở trong Safari hoặc Chrome.')}
   const id=session
   practice=$('mode').value==='practice'
   $('start').disabled=true
@@ -142,7 +177,7 @@ async function start(camera){
   $('menu').hidden=true
   $('game').hidden=false
   $('target').hidden=!practice
-  ammo=30
+  ready.clear();ammo=def.mag;lastShot=-10000
   shots=hits=loaded=next=flash=0
   const now=performance.now()
   end=now+60000
@@ -152,14 +187,14 @@ async function start(camera){
   function tick(t){
     if(id!==session)return
     if(practice&&t>=end)return stop('Hết giờ · '+hits+' bia / '+shots+' phát · '+Math.round(100*hits/Math.max(shots,1))+'% chính xác')
-    if(loaded&&t>=loaded){loaded=0;ammo=30}
-    if(held!=null)shoot(t)
-    $('ammo').textContent=loaded?'Đang nạp…':ammo+' / 30'
+    if(loaded&&t>=loaded){loaded=0;ammo=def.mag}
+    if(held!=null&&def.auto)shoot(t)
+    $('ammo').textContent=loaded?'Đang nạp…':ammo+' / '+def.mag
     $('score').textContent=practice?hits+' BIA · '+Math.ceil((end-t)/1000)+'s':shots+' PHÁT'
     $('target').style.left=(50+x*100)+'%'
     $('target').style.top=(50+y*100)+'%'
     $('burst').hidden=t>flash
-    $('gun').style.transform=loaded?'translateY(19vh) rotate(18deg)':'rotate('+(-Math.max(0,flash+50-t)*.042)+'deg)'
+    draw(t)
     if(t>feedback)$('feedback').textContent=''
     requestAnimationFrame(tick)
   }
@@ -173,12 +208,12 @@ function bang(){
   src.buffer=buf;src.connect(ctx.destination);src.start()
 }
 function reload(){
-  if(running&&!loaded&&ammo<30)loaded=performance.now()+1200
+  if(running&&!loaded&&ammo<def.mag)loaded=performance.now()+(def.recharge?def.recharge*1000:1200)
 }
 function shoot(t){
   if(!running||loaded||t<next)return
   if(!ammo)return reload()
-  next=t+115;flash=t+44;ammo--;shots++;bang()
+  lastShot=t;next=t+60000/def.rpm;flash=t+(def.recharge?175:44);ammo--;shots++;bang()
   if(practice&&Math.hypot(x*innerWidth,y*innerHeight)<=.075*Math.min(innerWidth,innerHeight)){
     hits++;spawn();feedback=t+300;$('feedback').textContent='+1'
   }
@@ -194,7 +229,7 @@ $('fire').onpointerdown=e=>{
   held=e.pointerId;shoot(performance.now())
 }
 $('game').onpointerdown=e=>{
-  if(practice&&!e.target.closest('button')){
+  if(practice&&!e.target.closest('button,select')){
     $('game').setPointerCapture(e.pointerId);drag=e;lastAngle=null
   }
 }
