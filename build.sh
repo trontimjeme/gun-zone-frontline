@@ -31,39 +31,6 @@ mkdir -p "$root/dist/camera/vision"
 tar -xzf "$(cat vision-archive)" --strip-components=1 -C "$root/dist/camera/vision"
 if [ "${VERCEL_GIT_COMMIT_REF:-}" = "feat/gunzone-camera" ]; then
   cp -R "$root/dist/camera/." "$root/dist/"
-  # One-off camera preview smoke test
-  cd "$root/dist"
-  python3 -m http.server 8137 --bind 127.0.0.1 >/dev/null 2>&1 &
-  pid=$!
-  cd "$work"
-  mkdir check && cd check
-  npm install --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
-  node -e "process.stdout.write(require('zlib').brotliDecompressSync(require('fs').readFileSync('node_modules/@sparticuz/chromium/bin/al2023.tar.br')))" | tar -xf - -C /tmp
-  export LD_LIBRARY_PATH="/tmp/al2023/lib:/tmp/lib:${LD_LIBRARY_PATH:-}"
-  node <<'JS'
-const chromium=require('@sparticuz/chromium'),pw=require('playwright-core');
-(async()=>{
-const b=await pw.chromium.launch({executablePath:await chromium.executablePath(),args:[...chromium.args,'--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader']})
-const t=await b.newPage()
-t.on('pageerror',e=>console.log('TEST ERR',e.message))
-t.on('console',e=>{if(e.type()==='error')console.log('TEST CONSOLE',e.text().slice(0,150))})
-await t.goto('http://127.0.0.1:8137/')
-console.log('TEST READY',await t.title())
-console.log('TEST VISION',await t.evaluate(async()=>{
-  setup()
-  match={phase:'wait'}
-  video.srcObject=await navigator.mediaDevices.getUserMedia({video:true})
-  await video.play()
-  await prepareVision(match)
-  await inspectFrame(match,true)
-  const result=[match.processed,match.contact]
-  await match.net.close()
-  return result
-}))
-await b.close()
-})().catch(e=>{console.error('TEST ERROR',e);process.exit(1)})
-JS
-  kill "$pid"
   exit 0
 fi
 python3 "$root/truong8x.py"
