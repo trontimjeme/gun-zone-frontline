@@ -50,20 +50,39 @@ footer button{pointer-events:auto}
 #ammo{font:bold 23px monospace}
 #status{font-size:12px;color:#ffcb78}
 header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:12px}#target{z-index:1}header,footer,#aim,#feedback{z-index:2}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#game #reload,#sound{display:grid;place-items:center;padding:0;border-radius:50%;width:58px;height:58px}
+#sound{width:44px;height:44px}
+#sound.off .waves,#sound:not(.off) .cross{display:none}
+#ammo{pointer-events:auto;font-size:18px;padding:6px 0;background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#score{top:10px;text-shadow:0 1px 4px #000}
+#tools{border:1px solid #ffffff70;background:#121923ed;color:white;padding:18px;border-radius:18px;width:min(350px,90vw);max-height:90dvh;overflow:auto;touch-action:pan-y}
+#tools::backdrop{background:#0004}
+#tools button{padding:11px 8px}
+#game #tools #pick{display:block;width:100%;max-width:none;margin-top:6px}
+#tools label{display:block;margin-bottom:5px}
+#tools nav{margin-top:8px}
+@media(max-width:360px){#game #reload{width:46px;height:46px}#game #fire{width:66px;margin:6px}#game footer{left:9px;right:9px}}
 </style>
 <div id="range"></div><video muted playsinline autoplay></video>
 <div id="game" hidden>
-<div id="target" class="center"></div>
+<canvas id="fx"></canvas><div id="target" class="center"></div>
 <div id="burst" hidden class="center"></div>
 <canvas id="gun"></canvas>
 <div id="scope" class="center" hidden></div><div id="zoom" class="center" hidden></div><svg id="aim" class="center" width="48" height="48" viewBox="-24 -24 48 48"><path stroke="white" stroke-width="2" d="M-20 0H-7M7 0H20M0 -20V-7M0 7V20"/><circle r="2" fill="#ffb037"/></svg>
 <div class="center" id="feedback"></div>
-<header><button id="exit">× Thoát</button><select id="pick" aria-label="Đổi súng"></select><b id="score"></b><button id="sound">Âm bật</button></header>
-<footer><div><div id="ammo"></div><button id="reload">↻ Thay đạn</button></div><div class="actions"><button id="swap" aria-label="Đổi súng"><svg width="26" height="21" viewBox="0 0 26 21" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h20l-5-5M23 15H3l5 5"/></svg>Đổi súng</button><button id="fire">BẮN</button></div></footer>
+<b id="score"></b>
+<dialog id="tools">
+<label>Súng<select id="pick" aria-label="Đổi súng"></select></label>
+<label>Hiệu ứng vật liệu<select id="surface"><option value="auto">Tự động theo màu</option><option value="wood">Bàn gỗ</option><option value="glass">Kính</option><option value="metal">Kim loại</option><option value="fruit">Rau củ quả</option><option value="plastic">Nhựa</option><option value="wall">Tường</option></select></label>
+<nav><button id="clean">Xóa vết đạn</button><button id="exit">Thoát trận</button><button id="back">Tiếp tục</button></nav></dialog>
+<footer><div><button id="ammo" aria-label="Số đạn và tùy chọn"></button><div class="actions">
+<button id="reload" aria-label="Nạp đạn"><svg width="33" height="33" viewBox="0 0 32 32" fill="#ffffff55" stroke="white" stroke-width="1.6" stroke-linejoin="round"><g transform="rotate(28 16 16)"><path d="M11 24V11Q11 6 16 2Q21 6 21 11V24ZM10 27H22V30H10Z"/><path d="M11 12H21M14 15V21M13 24V27M19 24V27"/></g></svg></button>
+<button id="sound" aria-label="Âm thanh"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="#ffffff70" d="M3 9H7L12 5V19L7 15H3Z"/><path class="waves" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/><path class="cross" d="M16 9L22 15M22 9L16 15"/></svg></button></div></div><div class="actions"><button id="swap" aria-label="Đổi súng"><svg width="26" height="21" viewBox="0 0 26 21" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h20l-5-5M23 15H3l5 5"/></svg>Đổi súng</button><button id="fire">BẮN</button></div></footer>
 </div>
 <div id="menu"><section><small>AZONE &nbsp; / &nbsp; CAMERA &nbsp; 3D</small>
 <h1>GUN <em>ZONE</em></h1>
-<p id="info">Xoay ngang điện thoại. Chạm vùng chơi để ngắm, chạm lần nữa để hạ súng. Nút ⇄ đổi súng nhanh. Camera chỉ hiển thị trên máy, không ghi hình.</p>
+<p id="info">Xoay ngang điện thoại. Chạm vùng chơi để ngắm, chạm lần nữa để hạ súng. Chạm số đạn để chọn vật liệu, đổi súng hoặc thoát. Camera chỉ hiển thị trên máy, không ghi hình.</p>
 <select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option></select>
 <nav><button id="start">Mở camera</button><button id="demo">Thử không camera</button></nav>
 <button id="testAudio" style="margin-top:9px;padding:7px 13px">♫ Thử âm thanh</button><p id="status" role="status"></p></section></div>
@@ -100,7 +119,7 @@ function equip(){
   loaded=prior?.loaded||0
   next=prior?.next||0
   held=null;flash=0;lastShot=-10000
-  $('reload').textContent=def.recharge?'⚡ Tự hồi':'↻ Thay đạn'
+  $('reload').setAttribute('aria-label',def.recharge?'Tự hồi':'Nạp đạn')
 }
 function setup(){
   THREE.ColorManagement.legacyMode=false;renderer=new THREE.WebGLRenderer({canvas:$('gun'),alpha:true,antialias:true})
@@ -123,6 +142,149 @@ function setup(){
   $('pick').value='m4'
   $('pick').onchange=equip
   equip()
+}
+// Work entirely on-device. A small, cropped frame matches the unzoomed video.
+const fx=$('fx'),pen=fx.getContext('2d'),sample=document.createElement('canvas')
+const cam=sample.getContext('2d',{willReadFrequently:true})
+const marks=[],chips=[]
+let prev=null,lastFrame=-Infinity
+const colors={
+ wood:['#49260e','#db9a56','#f9cf96'],glass:['#91cfe9','#ccfaff','#ffffff'],
+ metal:['#2f3640','#c6d4df','#ffbe46'],fruit:['#749e2b','#f44827','#ffcd54'],
+ plastic:['#393746','#82baff','#f5f6fd'],wall:['#6d635a','#cac2b5','#f5efdf']
+}
+function clearMarks(){
+  marks.length=chips.length=0;prev=null;lastFrame=-Infinity
+  pen.clearRect(0,0,fx.width,fx.height)
+}
+function fitFX(){
+  clearMarks()
+  const d=Math.min(2,devicePixelRatio)
+  fx.width=Math.round(innerWidth*d);fx.height=Math.round(innerHeight*d)
+  pen.setTransform(d,0,0,d,0,0)
+  sample.width=Math.round(128*innerWidth/Math.max(innerWidth,innerHeight))
+  sample.height=Math.round(128*innerHeight/Math.max(innerWidth,innerHeight))
+}
+addEventListener('resize',fitFX)
+fitFX()
+function track(t){
+  if(!stream||!video.videoWidth||video.readyState<2||t-lastFrame<67)return
+  const W=sample.width,H=sample.height,k=Math.max(W/video.videoWidth,H/video.videoHeight)
+  const w=video.videoWidth*k,h=video.videoHeight*k
+  cam.drawImage(video,(W-w)/2,(H-h)/2,w,h)
+  const now=cam.getImageData(0,0,W,H).data
+  // Match local patches independently, including when objects move separately.
+  if(prev&&t-lastFrame<400){
+    for(const m of marks){
+      const X=Math.round(m.x*W),Y=Math.round(m.y*H)
+      if(X<5||Y<5||X>=W-5||Y>=H-5){m.lost=true;continue}
+      let best=Infinity,mx=0,my=0
+      for(let dy=-6;dy<=6;dy++)for(let dx=-8;dx<=8;dx++){
+        if(X+dx<4||X+dx>=W-4||Y+dy<4||Y+dy>=H-4)continue
+        let cost=(Math.abs(dx)+Math.abs(dy))*11
+        const offset=4*(dy*W+dx)
+        for(let j=-4;j<=4&&cost<best;j+=2)for(let i=-4;i<=4;i+=2){
+          const q=4*((Y+j)*W+X+i)+1
+          cost+=Math.abs(prev[q]-now[q+offset])
+        }
+        if(cost<best){best=cost;mx=dx;my=dy}
+      }
+      if(best>1050)m.lost=true
+      else{m.x+=mx/W;m.y+=my/H}
+    }
+  }
+  prev=now;lastFrame=t
+}
+function surface(){
+  if($('surface').value!=='auto')return $('surface').value
+  if(!prev)return 'wall'
+  const W=sample.width,H=sample.height
+  let r=0,g=0,b=0,lo=255,hi=0
+  for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){
+    const q=4*((Math.floor(H/2)+j)*W+Math.floor(W/2)+i)
+    r+=prev[q]/49;g+=prev[q+1]/49;b+=prev[q+2]/49
+    lo=Math.min(lo,prev[q+1]);hi=Math.max(hi,prev[q+1])
+  }
+  if(g>r*1.21&&g>b*1.2||r>g*1.65&&r>120)return 'fruit'
+  if(r>g+14&&g>b+9)return 'wood'
+  if(b>r+15&&g>r+9&&hi>165)return 'glass'
+  if(Math.max(r,g,b)-Math.min(r,g,b)>37)return 'plastic'
+  return hi-lo>72||hi<82?'metal':'wall'
+}
+function impact(t){
+  track(t)
+  const type=surface(),palette=colors[type],rand=Math.random
+  const m={x:.5,y:.5,t,type,lines:[],rim:[]}
+  for(let i=0;i<18;i++)m.rim.push(4+rand()*3)
+  const n={glass:13,wood:6,metal:3,wall:8,fruit:11,plastic:5}[type]
+  for(let i=0;i<n;i++){
+    const a=(i+rand())*Math.PI*2/n
+    const len=({glass:58,wood:25,metal:9,wall:19,fruit:23,plastic:27}[type])*(.48+rand()*.8)
+    m.lines.push([a,len,rand()*5-2.5])
+  }
+  marks.push(m)
+  if(marks.length>32)marks.shift()
+  for(let i=0;i<22;i++){
+    const a=rand()*6.28,v=60+rand()*(type==='metal'?490:260)
+    chips.push({m,t,vx:Math.cos(a)*v,vy:Math.sin(a)*v-65,r:1+rand()*4,spin:rand()*25,c:palette[1+i%2],life:320+rand()*470})
+  }
+  if(chips.length>230)chips.splice(0,chips.length-230)
+}
+function disk(x,y,r,color){
+  pen.fillStyle=color;pen.beginPath();pen.arc(x,y,r,0,Math.PI*2);pen.fill()
+}
+function scar(m){
+  const [dark,mid,light]=colors[m.type]
+  const glass=m.type==='glass',fruit=m.type==='fruit'
+  pen.fillStyle=fruit?'#a3350dcc':dark
+  pen.strokeStyle=mid;pen.lineWidth=1.5;pen.beginPath()
+  m.rim.forEach((r,i)=>pen.lineTo(Math.cos(i*.349)*r,Math.sin(i*.349)*r))
+  pen.closePath();pen.fill();pen.stroke()
+  disk(0,0,3.9,fruit?'#652709':'#100f10')
+  for(const [a,l,b] of m.lines){
+    pen.save();pen.rotate(a)
+    if(fruit)disk(l,0,Math.abs(b)+.7,mid)
+    else{
+      pen.strokeStyle=glass?'#efffffdf':dark;pen.lineWidth=glass?.85:1.25
+      pen.beginPath();pen.moveTo(4,0);pen.lineTo(l*.43,b);pen.lineTo(l*.7,-b);pen.lineTo(l,b)
+      if(glass){pen.moveTo(l*.43,b);pen.lineTo(l*.67,b+5);pen.lineTo(l*.72,b+11)}
+      pen.stroke()
+      pen.strokeStyle=light;pen.lineWidth=.6;pen.beginPath();pen.moveTo(5,1);pen.lineTo(l*.5,b+1);pen.stroke()
+    }
+    pen.restore()
+  }
+}
+function renderFX(t,zoom){
+  if(!marks.length&&!chips.length)return
+  track(t)
+  pen.clearRect(0,0,innerWidth,innerHeight)
+  pen.save();pen.translate(innerWidth/2,innerHeight/2);pen.scale(zoom,zoom)
+  for(let i=marks.length-1;i>=0;i--){
+    const m=marks[i]
+    if(m.lost||t-m.t>30000){marks.splice(i,1);continue}
+    pen.save();pen.translate((m.x-.5)*innerWidth,(m.y-.5)*innerHeight)
+    pen.globalAlpha=Math.min(1,(30000-t+m.t)/1200)
+    scar(m);pen.restore()
+  }
+  for(let i=chips.length-1;i>=0;i--){
+    const p=chips[i],u=Math.max(0,t-p.t)/1000,s=u*1000/p.life
+    if(s>=1||p.m.lost){chips.splice(i,1);continue}
+    pen.save();pen.globalAlpha=1-s*s
+    pen.translate((p.m.x-.5)*innerWidth+p.vx*u,(p.m.y-.5)*innerHeight+p.vy*u+420*u*u)
+    pen.rotate(p.spin*u);pen.fillStyle=p.c
+    const r=p.r
+    switch(p.m.type){
+      case 'metal':pen.rotate(Math.atan2(p.vy,p.vx)-p.spin*u);pen.fillRect(0,0,4*r,1.6);break
+      case 'wood':pen.fillRect(-r,-1,3*r,1.8);break
+      case 'fruit':disk(0,0,r,p.c);break
+      case 'wall':disk(0,0,r*(1+s*4),p.c+'53');pen.fillRect(0,0,r,r);break
+      default:pen.beginPath();pen.moveTo(-r,-r);pen.lineTo(r*1.7,0);pen.lineTo(0,r*2)
+        if(p.m.type==='plastic')pen.lineTo(-r,r)
+        pen.closePath();pen.fill()
+    }
+    pen.restore()
+  }
+  pen.restore()
 }
 function draw(t){
   const [x,y,z,rx,ry,rz]=armory.VM_HIP[model.kind]
@@ -147,6 +309,7 @@ function draw(t){
   g.rotation.y*=1-a
   g.rotation.z*=1-a
   g.visible=!(def.scope&&aiming)
+  renderFX(t,scale)
   renderer.render(scene,eye)
   if(t<=flash&&g.visible){
     const p=model.muzzle.getWorldPosition(new THREE.Vector3()).project(eye)
@@ -156,6 +319,7 @@ function draw(t){
   }
 }
 function stop(message=''){
+  $('tools').close();clearMarks()
   resetAim()
   session++
   running=false
@@ -221,6 +385,7 @@ async function start(camera){
   $('menu').hidden=true
   $('game').hidden=false
   $('target').hidden=!practice
+  $('score').hidden=!practice
   ready.clear();ammo=def.mag;lastShot=-10000
   shots=hits=loaded=next=flash=0
   const now=performance.now()
@@ -230,6 +395,7 @@ async function start(camera){
   spawn()
   function tick(t){
     if(id!==session)return
+    if($('tools').open){requestAnimationFrame(tick);return}
     if(practice&&t>=end)return stop('Hết giờ · '+hits+' bia / '+shots+' phát · '+Math.round(100*hits/Math.max(shots,1))+'% chính xác')
     if(loaded&&t>=loaded){loaded=0;ammo=def.mag}
     if(held!=null&&def.auto)shoot(t)
@@ -246,7 +412,8 @@ async function start(camera){
 }
 let master,clips=new Map()
 function audioLabel(){
-  $('sound').textContent=muted?'Bật âm':ctx?.state==='running'?'Tắt âm':'Mở âm'
+  $('sound').classList.toggle('off',muted||ctx?.state!=='running')
+  $('sound').setAttribute('aria-label',muted?'Bật âm':ctx?.state==='running'?'Tắt âm':'Mở âm')
 }
 function unlock(){
   if(muted)return
@@ -343,6 +510,7 @@ function shoot(t){
   if(!running||loaded||t<next)return
   if(!ammo)return reload()
   lastShot=t;next=t+60000/def.rpm;flash=t+(def.recharge?175:44);ammo--;shots++;bang()
+  impact(t)
   if(practice&&Math.hypot(x*innerWidth,y*innerHeight)<=.075*Math.min(innerWidth,innerHeight)){
     hits++;spawn();feedback=t+300;$('feedback').textContent='+1'
   }
@@ -350,12 +518,25 @@ function shoot(t){
 }
 $('start').onclick=()=>start(true)
 $('demo').onclick=()=>start(false)
+let pauseAt=0
+$('ammo').onclick=()=>{
+  held=drag=tap=null;pauseAt=performance.now()
+  $('tools').showModal()
+}
+$('tools').onclose=()=>{
+  if(running&&pauseAt)end+=performance.now()-pauseAt
+  pauseAt=0
+}
+$('clean').onclick=()=>{clearMarks();$('tools').close()}
+$('back').onclick=()=>$('tools').close()
 $('exit').onclick=()=>stop()
+$('tools').onpointerdown=e=>e.stopPropagation()
 
 $('swap').onclick=()=>{
   const pick=$('pick')
   pick.selectedIndex=(pick.selectedIndex+1)%pick.options.length
   equip()
+  $('feedback').textContent=def.name;feedback=performance.now()+850
 }
 $('reload').onclick=reload
 $('fire').onpointerdown=e=>{
