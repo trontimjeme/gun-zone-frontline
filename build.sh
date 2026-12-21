@@ -38,6 +38,8 @@ if [ "${VERCEL_GIT_COMMIT_REF:-}" = "feat/gunzone-camera" ]; then
   cd "$work"
   mkdir check && cd check
   npm install --ignore-scripts --no-audit --no-fund @sparticuz/chromium@131.0.1 playwright-core@1.49.1
+  node -e "process.stdout.write(require('zlib').brotliDecompressSync(require('fs').readFileSync('node_modules/@sparticuz/chromium/bin/al2023.tar.br')))" | tar -xf - -C /tmp
+  export LD_LIBRARY_PATH="/tmp/al2023/lib:/tmp/lib:${LD_LIBRARY_PATH:-}"
   node <<'JS'
 const chromium=require('@sparticuz/chromium'),pw=require('playwright-core');
 (async()=>{
