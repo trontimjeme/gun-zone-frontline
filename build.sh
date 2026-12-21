@@ -1,10 +1,5 @@
 #!/bin/sh
 set -eu
-if [ "${VERCEL_GIT_COMMIT_REF:-}" = "feat/gunzone-camera" ]; then
-  mkdir -p dist
-  cp camera/index.html dist/index.html
-  exit 0
-fi
 root=$(pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -26,6 +21,11 @@ python3 "$root/hide_equipment_tutorial.py"
 python3 "$root/italy_real.py"
 python3 "$root/cs_italy_style.py"
 python3 "$root/pulse_h03.py"
+python3 "$root/camera/extract.py" "$root/dist/camera"
+if [ "${VERCEL_GIT_COMMIT_REF:-}" = "feat/gunzone-camera" ]; then
+  cp -R "$root/dist/camera/." "$root/dist/"
+  exit 0
+fi
 python3 "$root/truong8x.py"
 curl -fsSL --retry 3 https://texas-eta.vercel.app/audio/theme.mp3 -o dist/menu-theme.mp3
 echo '218b40825e8f5a56ed2a65558cd958b2378b45fdf1fa8fa2d5e90082fa207f5b  dist/menu-theme.mp3' | sha256sum -c -
