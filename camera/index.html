@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gun Zone • Camera</title>
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
@@ -73,6 +73,11 @@ header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:
 #result{position:absolute;left:50%;top:54%;transform:translateX(-50%);z-index:4;background:#202834e8}
 #score{z-index:2;pointer-events:none}
 @media(max-height:450px){#menu:has(#mode option:checked[value=duel]) h1{font-size:28px;margin:3px 0}section{padding:6px 0}#room p{font-size:12px}}
+html.playing,html.playing body{overflow:hidden;overscroll-behavior:none;touch-action:none}
+html.playing body{position:fixed;inset:0;width:100%;height:100%;-webkit-touch-callout:none}
+#game,#game button{touch-action:none;-webkit-touch-callout:none}
+#tools select,#game #tools #pick,#mode{font-size:16px}
+#tools,#tools label{touch-action:pan-y}
 </style>
 <div id="range"></div><video muted playsinline autoplay></video>
 <div id="game" hidden><button id="result" hidden>Rời trận</button>
@@ -92,7 +97,7 @@ header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:
 </div>
 <div id="menu"><section><small>AZONE &nbsp; / &nbsp; CAMERA &nbsp; 3D</small>
 <h1>GUN <em>ZONE</em></h1>
-<p id="info">Xoay ngang điện thoại. Chạm vùng chơi để ngắm, chạm lần nữa để hạ súng. Chạm số đạn để chọn vật liệu, đổi súng hoặc thoát. Camera chỉ hiển thị trên máy, không ghi hình.</p>
+<p id="info">Xoay ngang điện thoại. Giữ vùng chơi để ngắm, thả tay để về 1×. Chạm số đạn để chọn vật liệu, đổi súng hoặc thoát. Camera chỉ hiển thị trên máy, không ghi hình.</p>
 <select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option><option value="duel">Đối kháng 1v1 · Hai điện thoại</option></select>
 <div id="room" hidden>
 <p>Kéo bia vào tâm hoặc xoay máy để ngắm. Trúng 5 bia trước là thắng. Chỉ gửi dữ liệu trận đấu qua WebRTC. Cần Internet để ghép máy qua PeerJS.</p>
@@ -108,6 +113,45 @@ let stream,ctx,practice,running=false,muted=false,shots,hits,ammo,end,loaded,nex
 let x,y,drag,gyro,lastAngle
 let renderer,scene,eye,model,def,lastShot=-10000
 const cache=new Map(),ready=new Map()
+const viewport=document.querySelector('meta[name=viewport]')
+const initialViewport=viewport.content
+let holdTimer=0
+function lockScreen(on){
+  document.documentElement.classList.toggle('playing',on)
+  viewport.content=initialViewport+(on?',minimum-scale=1,maximum-scale=1,user-scalable=no':'')
+  if(on){
+    document.activeElement?.blur()
+    window.scrollTo(0,0)
+  }
+}
+function blockGesture(e){
+  if(running&&e.cancelable)e.preventDefault()
+}
+const guard={capture:true,passive:false}
+for(const name of ['gesturestart','gesturechange','gestureend','dblclick','contextmenu','selectstart','dragstart']){
+  document.addEventListener(name,blockGesture,guard)
+}
+document.addEventListener('touchmove',e=>{
+  if(e.touches.length>1||!$('tools').open)blockGesture(e)
+},guard)
+document.addEventListener('touchend',e=>{
+  // Preserve native activation for controls, including the iOS audio unlock.
+  if(!e.target.closest('button,select,dialog,input,label'))blockGesture(e)
+},guard)
+document.addEventListener('wheel',e=>{
+  if(e.ctrlKey||!$('tools').open)blockGesture(e)
+},guard)
+document.addEventListener('touchstart',e=>{
+  if(!running||e.touches.length<2)return
+  if(!Array.from(e.touches).some(t=>t.target.closest('button,select,dialog'))){
+    releaseControls()
+    blockGesture(e)
+  }
+},guard)
+function releaseControls(){
+  held=drag=null
+  resetAim()
+}
 let aiming=false,blend=0,frameTime=0,tap=null
 function aim(on){
   aiming=on
@@ -117,6 +161,7 @@ function aim(on){
   if(on)$('zoom').textContent=def.scope?'3×':'1.6×'
 }
 function resetAim(){
+  clearTimeout(holdTimer)
   aim(false);blend=0;tap=null
   video.style.transform=$('range').style.transform=''
   if(model)model.group.visible=true
@@ -432,7 +477,7 @@ function applyScore(m,p){
   if(!mine)$('game').animate([{boxShadow:'inset 0 0 90px #ff3030'},{boxShadow:'none'}],{duration:390})
   if(p.includes(5)){
     m.phase='done'
-    held=null
+    releaseControls()
     $('tools').close()
   }
 }
@@ -462,6 +507,7 @@ function stop(message=''){
   resetAim()
   session++
   running=false
+  lockScreen(false)
   if(master)master.gain.value=0
   held=drag=null
   stream?.getTracks().forEach(t=>t.stop())
@@ -524,6 +570,7 @@ async function start(camera){
   }
   if(id!==session)return
   running=true
+  lockScreen(true)
   $('menu').hidden=true
   $('game').hidden=false
   $('target').hidden=!practice
@@ -678,7 +725,7 @@ $('demo').onclick=()=>start(false)
 let pauseAt=0
 $('ammo').onclick=()=>{
   if(match?.phase==='done')return
-  held=drag=tap=null;pauseAt=performance.now()
+  releaseControls();pauseAt=performance.now()
   $('tools').showModal()
 }
 $('tools').onclose=()=>{
@@ -705,6 +752,10 @@ $('game').onpointerdown=e=>{
   if(match&&match.phase!=="live")return
   if(!drag&&e.button===0&&!e.target.closest('button,select')){
     tap=e
+    clearTimeout(holdTimer)
+    holdTimer=setTimeout(()=>{
+      if(running&&tap===e&&drag?.pointerId===e.pointerId&&!$('tools').open&&(!match||match.phase==='live'))aim(true)
+    },300)
     $('game').setPointerCapture(e.pointerId);drag=e;lastAngle=null
   }
 }
@@ -715,14 +766,16 @@ window.onpointermove=e=>{
     drag=e
   }
 }
-window.onpointerup=window.onpointercancel=e=>{
+function finishPointer(e){
   if(held===e.pointerId)held=null
   if(drag?.pointerId===e.pointerId){
-    if(tap&&e.type==='pointerup'&&e.timeStamp-tap.timeStamp<450&&Math.hypot(tap.clientX-e.clientX,tap.clientY-e.clientY)<10)aim(!aiming)
+    resetAim()
     tap=drag=null
   }
 }
-window.onblur=()=>{held=drag=null}
+for(const name of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(name,finishPointer,true)
+for(const name of ['blur','orientationchange','resize','touchcancel'])window.addEventListener(name,releaseControls)
+window.addEventListener('touchend',e=>{if(running&&!e.touches.length)releaseControls()},{passive:true})
 window.onpagehide=()=>stop()
 document.onvisibilitychange=()=>{if(document.hidden)stop()}
 </script></html>
