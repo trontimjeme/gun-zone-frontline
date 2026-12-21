@@ -63,9 +63,19 @@ header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:
 #tools label{display:block;margin-bottom:5px}
 #tools nav{margin-top:8px}
 @media(max-width:360px){#game #reload{width:46px;height:46px}#game #fire{width:66px;margin:6px}#game footer{left:9px;right:9px}}
+#menu section,#room,#room p,#status{touch-action:pan-y}
+#room p{font-size:13px;margin:6px 0}
+#roomNo{letter-spacing:3px;font-size:23px;color:#ffb037}
+#code{user-select:text;-webkit-user-select:text;font:600 16px monospace;text-align:center;background:#ffffff15;color:white;border:1px solid #fff9;border-radius:8px;padding:12px 0;width:29%;touch-action:manipulation}
+#code::placeholder{color:#ddd}
+#room{margin-bottom:9px}
+#feedback{text-align:center;width:85vw}
+#result{position:absolute;left:50%;top:54%;transform:translateX(-50%);z-index:4;background:#202834e8}
+#score{z-index:2;pointer-events:none}
+@media(max-height:450px){#menu:has(#mode option:checked[value=duel]) h1{font-size:28px;margin:3px 0}section{padding:6px 0}#room p{font-size:12px}}
 </style>
 <div id="range"></div><video muted playsinline autoplay></video>
-<div id="game" hidden>
+<div id="game" hidden><button id="result" hidden>Rời trận</button>
 <canvas id="fx"></canvas><div id="target" class="center"></div>
 <div id="burst" hidden class="center"></div>
 <canvas id="gun"></canvas>
@@ -83,10 +93,15 @@ header,footer{padding-inline:14px}header{padding-top:10px}footer{padding-bottom:
 <div id="menu"><section><small>AZONE &nbsp; / &nbsp; CAMERA &nbsp; 3D</small>
 <h1>GUN <em>ZONE</em></h1>
 <p id="info">Xoay ngang điện thoại. Chạm vùng chơi để ngắm, chạm lần nữa để hạ súng. Chạm số đạn để chọn vật liệu, đổi súng hoặc thoát. Camera chỉ hiển thị trên máy, không ghi hình.</p>
-<select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option></select>
-<nav><button id="start">Mở camera</button><button id="demo">Thử không camera</button></nav>
+<select id="mode" aria-label="Chế độ"><option value="free">Bắn tự do</option><option value="practice">Luyện bia ảo · 60 giây</option><option value="duel">Đối kháng 1v1 · Hai điện thoại</option></select>
+<div id="room" hidden>
+<p>Kéo bia vào tâm hoặc xoay máy để ngắm. Trúng 5 bia trước là thắng. Chỉ gửi dữ liệu trận đấu qua WebRTC. Cần Internet để ghép máy qua PeerJS.</p>
+<nav id="pair"><button id="create">Tạo phòng</button><input id="code" type="text" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" aria-label="Mã phòng"><button id="join">Vào phòng</button></nav>
+<nav><strong id="roomNo"></strong><button id="leave" hidden>Rời phòng</button></nav>
+</div>
+<nav id="play"><button id="start">Mở camera</button><button id="demo">Thử không camera</button></nav>
 <button id="testAudio" style="margin-top:9px;padding:7px 13px">♫ Thử âm thanh</button><p id="status" role="status"></p></section></div>
-<script src="three-r147.js"></script><script src="guns.js"></script><script>
+<script src="peerjs.min.js"></script><script src="three-r147.js"></script><script src="guns.js"></script><script>
 'use strict'
 const $=id=>document.getElementById(id),video=document.querySelector('video')
 let stream,ctx,practice,running=false,muted=false,shots,hits,ammo,end,loaded,next,flash,feedback,held,session=0
@@ -318,7 +333,131 @@ function draw(t){
     $('burst').style.filter=def.redPulse?'hue-rotate(-40deg)':def.recharge?'hue-rotate(165deg)':''
   }
 }
+let match=null
+function lobby(){
+  const two=$('mode').value==='duel'
+  $('room').hidden=!two
+  $('info').hidden=two
+  $('testAudio').hidden=two
+  $('pair').hidden=!!match
+  $('leave').hidden=!match
+  $('mode').disabled=!!match
+  $('play').hidden=two&&!match?.link?.open
+  $('roomNo').textContent=match?'Phòng '+match.code:''
+}
+$('mode').onchange=()=>{$('status').textContent='';lobby()}
+function leave(){
+  const m=match
+  match=null
+  if(m){
+    clearInterval(m.timer)
+    m.link?.close()
+    m.peer.destroy()
+  }
+  lobby()
+}
+function pair(host){
+  if(match)return
+  const code=host?String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000):$('code').value.trim()
+  if(!/^\d{6}$/.test(code)){$('status').textContent='Nhập đủ 6 số từ máy tạo phòng.';return}
+  if(!window.Peer||!window.RTCPeerConnection){$('status').textContent='Không tải được WebRTC. Hãy mở bằng Safari hoặc Chrome.';return}
+  const id='gzcam-v1-'+code
+  const peer=new Peer(host?id:'gzguest-'+crypto.getRandomValues(new Uint32Array(3)).join('-'),{secure:true})
+  const m=match={peer,host,code,me:host?0:1,points:[0,0],phase:'wait',last:Date.now(),lastHit:[-1000,-1000]}
+  lobby()
+  $('status').textContent='Đang kết nối…'
+  const fail=msg=>{if(match===m&&m.phase!=='done')stop(msg)}
+  peer.on('error',e=>{
+    if(m.link?.open)return
+    fail(e.type==='peer-unavailable'?'Không thấy phòng. Kiểm tra mã và thử lại.':e.type==='unavailable-id'?'Mã đã dùng. Hãy tạo lại phòng.':'Lỗi kết nối. Hãy kiểm tra Internet rồi thử lại.')
+  })
+  function attach(c){
+    if(match!==m||m.link){c.close();return}
+    m.link=c
+    m.last=Date.now()
+    c.on('open',()=>{
+      if(match!==m)return
+      m.last=Date.now()
+      lobby()
+      $('status').textContent='Đã ghép máy. Cả hai cùng bấm Mở camera hoặc Thử không camera.'
+    })
+    c.on('data',d=>{
+      if(match!==m||!d||typeof d!=='object')return
+      m.last=Date.now()
+      if(d.k==='ready'){m.other=true;begin(m)}
+      if(d.k==='go'&&!host&&m.local&&m.phase==='wait')countdown(m)
+      if(d.k==='hit'&&host&&d.n===m.points[1])award(m,1)
+      if(d.k==='score'&&!host&&m.phase==='live'&&Array.isArray(d.p)&&d.p.length===2&&d.p.every((n,i)=>Number.isInteger(n)&&n>=m.points[i]&&n<=5)&&d.p[0]+d.p[1]===m.points[0]+m.points[1]+1)applyScore(m,d.p)
+    })
+    c.on('close',()=>fail('Đối thủ đã rời phòng.'))
+    c.on('error',()=>fail('Mất kết nối với đối thủ.'))
+  }
+  peer.on('connection',c=>{if(host)attach(c);else c.close()})
+  peer.on('open',()=>{
+    if(match!==m)return
+    m.registered=true
+    if(host)$('status').textContent='Cho máy thứ hai nhập mã phòng ở trên.'
+    else attach(peer.connect(id,{reliable:true,serialization:'json'}))
+  })
+  m.timer=setInterval(()=>{
+    if(match!==m||m.phase==='done')return
+    if(m.link?.open)m.link.send({k:'ping'})
+    if((!m.registered||m.link||!host)&&Date.now()-m.last>18000)fail('Không kết nối được. Thử cho hai máy dùng chung Wi-Fi và tạo lại phòng.')
+  },2500)
+}
+function begin(m){
+  if(m.host&&m.phase==='wait'&&m.local&&m.other){
+    m.link.send({k:'go'})
+    countdown(m)
+  }
+}
+function countdown(m){
+  m.phase='count'
+  m.go=performance.now()+3000
+}
+function award(m,i){
+  const now=performance.now()
+  if(m.phase!=='live'||now-m.lastHit[i]<150)return
+  m.lastHit[i]=now
+  const p=m.points.slice()
+  p[i]++
+  m.link.send({k:'score',p})
+  applyScore(m,p)
+}
+function applyScore(m,p){
+  const mine=p[m.me]>m.points[m.me]
+  m.points=p
+  feedback=performance.now()+440
+  $('feedback').textContent=mine?'+1 ĐIỂM':'−20 HP'
+  if(!mine)$('game').animate([{boxShadow:'inset 0 0 90px #ff3030'},{boxShadow:'none'}],{duration:390})
+  if(p.includes(5)){
+    m.phase='done'
+    held=null
+    $('tools').close()
+  }
+}
+function duelHUD(m,t){
+  if(m.phase==='count'&&t>=m.go){
+    m.phase='live';spawn();held=null;feedback=0
+  }
+  const a=m.points[m.me],b=m.points[1-m.me]
+  $('score').textContent='Bạn '+(100-20*b)+' HP   ·   '+a+' – '+b+'   ·   Đối thủ '+(100-20*a)+' HP'
+  $('target').hidden=m.phase!=='live'
+  if(m.phase!=='live'){
+    feedback=Infinity
+    $('feedback').textContent=m.phase==='wait'?'Chờ máy kia vào trận…':m.phase==='count'?Math.ceil((m.go-t)/1000):a===5?'THẮNG  '+a+' – '+b:'THUA  '+a+' – '+b
+  }
+}
+$('create').onclick=()=>pair(true)
+$('join').onclick=()=>pair(false)
+$('leave').onclick=()=>stop('Đã rời phòng.')
+lobby()
+
+$('result').onclick=()=>stop('Đã kết thúc trận.')
 function stop(message=''){
+  leave()
+  $('result').hidden=true
+
   $('tools').close();clearMarks()
   resetAim()
   session++
@@ -355,11 +494,14 @@ addEventListener('deviceorientation',e=>{
   lastAngle={yaw,pitch,a}
 })
 async function start(camera){
-  stop()
+  if(match){
+    if(!match.link?.open||match.starting)return
+    match.starting=true
+  }else stop()
   if(!window.armory)return stop('Thiếu dữ liệu súng 3D. Hãy tải lại trang.')
   if(!renderer)try{setup()}catch(e){console.error(e);return stop('Không khởi tạo được WebGL. Hãy mở trong Safari hoặc Chrome.')}
   const id=session
-  practice=$('mode').value==='practice'
+  practice=!!match||$('mode').value==='practice'
   $('start').disabled=true
   $('status').textContent='Đang mở…'
   unlock()
@@ -393,14 +535,23 @@ async function start(camera){
   feedback=now+2000
   $('feedback').textContent=practice?'Kéo để ngắm bia':''
   spawn()
+  if(match){
+    match.local=true
+    match.link.send({k:'ready'})
+    begin(match)
+  }
   function tick(t){
     if(id!==session)return
-    if($('tools').open){requestAnimationFrame(tick);return}
-    if(practice&&t>=end)return stop('Hết giờ · '+hits+' bia / '+shots+' phát · '+Math.round(100*hits/Math.max(shots,1))+'% chính xác')
+    if($('tools').open&&!match){requestAnimationFrame(tick);return}
+    if(!match&&practice&&t>=end)return stop('Hết giờ · '+hits+' bia / '+shots+' phát · '+Math.round(100*hits/Math.max(shots,1))+'% chính xác')
     if(loaded&&t>=loaded){loaded=0;ammo=def.mag}
     if(held!=null&&def.auto)shoot(t)
     $('ammo').textContent=loaded?'Đang nạp…':ammo+' / '+def.mag
     $('score').textContent=practice?hits+' BIA · '+Math.ceil((end-t)/1000)+'s':shots+' PHÁT'
+    if(match){
+      duelHUD(match,t)
+      $('result').hidden=match.phase!=='done'
+    }
     $('target').style.left=(50+x*100)+'%'
     $('target').style.top=(50+y*100)+'%'
     $('burst').hidden=t>flash||(aiming&&def.scope)
@@ -507,12 +658,18 @@ function reload(){
   if(running&&!loaded&&ammo<def.mag)loaded=performance.now()+(def.recharge?def.recharge*1000:1200)
 }
 function shoot(t){
-  if(!running||loaded||t<next)return
+  if(!running||loaded||t<next||(match&&match.phase!=="live"))return
   if(!ammo)return reload()
   lastShot=t;next=t+60000/def.rpm;flash=t+(def.recharge?175:44);ammo--;shots++;bang()
   impact(t)
   if(practice&&Math.hypot(x*innerWidth,y*innerHeight)<=.075*Math.min(innerWidth,innerHeight)){
-    hits++;spawn();feedback=t+300;$('feedback').textContent='+1'
+    if(match){
+      if(t-(match.sent??-1000)<200)return
+      match.sent=t
+      spawn()
+      if(match.host)award(match,0)
+      else match.link.send({k:'hit',n:match.points[1]})
+    }else{hits++;spawn();feedback=t+300;$('feedback').textContent='+1'}
   }
   if(!ammo)reload()
 }
@@ -520,6 +677,7 @@ $('start').onclick=()=>start(true)
 $('demo').onclick=()=>start(false)
 let pauseAt=0
 $('ammo').onclick=()=>{
+  if(match?.phase==='done')return
   held=drag=tap=null;pauseAt=performance.now()
   $('tools').showModal()
 }
@@ -544,6 +702,7 @@ $('fire').onpointerdown=e=>{
   held=e.pointerId;shoot(performance.now())
 }
 $('game').onpointerdown=e=>{
+  if(match&&match.phase!=="live")return
   if(!drag&&e.button===0&&!e.target.closest('button,select')){
     tap=e
     $('game').setPointerCapture(e.pointerId);drag=e;lastAngle=null
